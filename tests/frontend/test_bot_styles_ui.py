@@ -1,4 +1,5 @@
-"""The bots' play styles at the table, on demand (V3.2)."""
+"""The bots' play styles at the table, on demand (V3.2), each explained
+behind an ⓘ (V3.3)."""
 
 import random
 from collections.abc import Iterator
@@ -10,10 +11,16 @@ from PySide6.QtWidgets import QApplication
 from backend.application.controllers import HumanController, PlayerController
 from backend.application.profile import ProfileStore, UserSettings
 from backend.application.setup import GameSettings, create_game
-from backend.bots.factory import create_bot
+from backend.bots.factory import BOT_TYPES, create_bot
 from frontend.components.seat_widget import SEAT_SIZE, SeatState, SeatWidget
+from frontend.guide import BOT_GUIDES
 from frontend.sounds import SoundPlayer
-from frontend.ui.game_screen import GameScreen, bot_styles, build_table_state
+from frontend.ui.game_screen import (
+    GameScreen,
+    bot_style_tip,
+    bot_styles,
+    build_table_state,
+)
 from frontend.ui.main_window import MainWindow
 from frontend.ui.settings_dialog import SettingsDialog
 from tests.frontend.test_game_screen import PassiveBot
@@ -168,3 +175,71 @@ def test_a_game_screen_without_a_game_shows_no_style(qapp: QApplication) -> None
     screen.set_show_bot_styles(True)
 
     assert screen.table_styles() == {}
+
+
+# --- The ⓘ explaining a style (V3.3) -------------------------------------------------
+
+
+def test_every_style_has_a_short_explanation() -> None:
+    for key, bot in BOT_TYPES.items():
+        tip = bot_style_tip(bot.label)
+
+        assert tip.startswith("<table"), "a rich text tooltip of a set width"
+        assert f"<b>{bot.label}</b>" in tip
+        assert bot.description in tip
+        assert BOT_GUIDES[key].how_to_beat in tip
+
+    assert bot_style_tip("") == ""
+    assert bot_style_tip("Unknown") == ""
+
+
+def test_the_table_state_carries_the_explanations(qapp: QApplication) -> None:
+    game = create_game(GameSettings(opponents=("nit", "lag")), HumanController())
+    hand = game.start_hand()
+
+    shown = build_table_state(hand, "Hero", styles=bot_styles(game.controllers)).seats
+    hidden = build_table_state(hand, "Hero").seats
+
+    assert [seat.style_tip for seat in shown] == [
+        "",
+        bot_style_tip("Nit"),
+        bot_style_tip("LAG"),
+    ]
+    assert all(seat.style_tip == "" for seat in hidden)
+
+
+def test_the_info_badge_follows_the_style(qapp: QApplication) -> None:
+    widget = seat(SeatState("Ann", 100, (), False, ""))
+    assert widget.style_info.isHidden(), "no style shown: no ⓘ"
+
+    tip = bot_style_tip("TAG")
+    widget.set_state(SeatState("Ann", 100, (), False, "", style="TAG", style_tip=tip))
+
+    assert not widget.style_info.isHidden()
+    assert widget.style_info.text() == "ⓘ"
+    assert widget.style_info.toolTip() == tip
+
+    widget.set_state(SeatState("Ann", 100, (), False, ""))
+    assert widget.style_info.isHidden()
+
+
+def test_the_info_badges_appear_with_the_styles_at_the_table(
+    window: MainWindow, process_until: ProcessUntil
+) -> None:
+    table = open_table(window, "cash")
+    cash_setup(table).play_button.click()
+    screen = table.table_screen
+    process_until(lambda: screen.game is not None and screen.game.hand is not None)
+    seats = screen.table_widget.seat_widgets
+
+    assert all(widget.style_info.isHidden() for widget in seats)
+
+    screen.styles_check.setChecked(True)
+
+    bots = [widget for widget in seats if widget.style_label.text()]
+    assert bots, "the bots show their style"
+    assert all(not widget.style_info.isHidden() for widget in bots)
+    assert all(
+        widget.style_info.toolTip() == bot_style_tip(widget.style_label.text())
+        for widget in bots
+    )

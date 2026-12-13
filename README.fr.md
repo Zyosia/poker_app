@@ -76,6 +76,8 @@ L'objectif de ce projet est de construire progressivement un moteur de poker fia
 * [V3.1.1 — Limit Hold'em, tables en direct](#v311--limit-holdem-tables-en-direct)
 * [V3.2 — Spin & Go en un clic, styles des bots](#v32--spin--go-en-un-clic-styles-des-bots)
 
+* [V3.3 — Playground, explication des styles](#v33--playground-explication-des-styles)
+
 * [Plus tard / peut-être](#plus-tard--peut-être)
 
 * [Principes de développement](#principes-de-développement)
@@ -707,7 +709,8 @@ frontend/
 ├── ui/
 │   ├── navigation_window.py  Pile de navigation (Retour fonctionne partout), bouton ⚙
 │   ├── main_window.py     Le lobby : menu, outils, Bot Arena, réglages, tables
-│   ├── game_window.py     Une partie dans sa propre fenêtre (V1.3)
+│   ├── game_window.py     Une partie à sa propre table (V1.3)
+│   ├── playground.py      La fenêtre qui réunit toutes les tables (V3.3)
 │   ├── settings_dialog.py La fenêtre des réglages (V1.2)
 │   ├── guide_window.py    Le Guide : application, styles de bots, vocabulaire (V2.0)
 │   ├── replayer_window.py Le relecteur à côté d'une table (V2.1)
@@ -953,7 +956,7 @@ Chip integrity
 [V3.1.1](#v311--limit-holdem-tables-en-direct)) :
 
 ```text
-1906 passed
+1939 passed
 ```
 
 ### État actuel
@@ -3305,6 +3308,121 @@ choisissez, et la ligne de commande des simulations écrit dans
 
 ```text
 1906 passed
+```
+
+[↑ Retour au sommaire](#sommaire)
+
+---
+
+# V3.3 — Playground, explication des styles
+
+La **V3.3** réunit toutes les tables dans une seule fenêtre, le
+**playground**, et explique le style de jeu de chaque bot à la table.
+
+## Fonctionnalités
+
+### 🎪 Le playground
+
+* Chaque **Cash Game**, **Tournoi** et **Spin & Go** s'ouvre désormais dans
+  le **playground**, une seule fenêtre pour toutes vos tables, comme sur les
+  rooms en ligne. Un mode y ouvre son écran de réglages (ou les buy-ins du
+  Spin & Go) dans un cadre qui lui est propre, puis sa table, ses résultats
+  et son écran de bankroll, comme avant.
+* Une table se **déplace** par sa barre de titre et se **redimensionne** par
+  son coin inférieur droit, toujours **à l'intérieur du playground** : elle
+  s'arrête à ses bords, et ne devient jamais plus petite que la taille
+  minimale d'une table. Si le playground rétrécit, les tables y sont
+  ramenées.
+* Un **double-clic** sur la barre de titre (ou son bouton ▢) remplit le
+  playground avec la table, et inversement. **✕** ferme la table (un tournoi
+  en cours demande toujours confirmation).
+* **Cliquer sur une table** la met au premier plan. La table au premier plan
+  a un cadre plus clair ; celle qui attend votre décision a un cadre et une
+  barre de titre **jaunes**, et passe toujours devant d'elle-même (réglage
+  *Bring the table where it is your turn to the front*).
+* **Tile** (Ctrl+T) et **Cascade**, depuis le menu principal ou une
+  table, rangent les tables dans le playground ; la table où vous jouiez
+  reste devant.
+* Le playground s'ouvre sur tout l'écran la première fois, puis garde la
+  taille et la place que vous lui donnez. Il se masque quand sa dernière
+  table est fermée, et le fermer ferme ses tables. Le lobby, le lobby du
+  tournoi, le replayer et les tables regardées gardent leur propre fenêtre.
+
+### 🧩 Un multi-tabling confortable
+
+* **Tile** dimensionne chaque table selon le nombre de tables et la taille
+  du playground : aussi grande que sa part le permet, mais toujours **à la
+  forme d'une table**, jamais étirée. Deux tables sur un écran full HD
+  s'affichent côte à côte en 960 × 859 ; de trois à six se partagent
+  l'écran sans se chevaucher ; une table seule prend toute la hauteur de
+  l'écran, avec son historique à côté.
+* La table elle-même (tapis et sièges) **garde toujours ses proportions** :
+  dans un cadre trop large ou trop haut, elle reste centrée au lieu d'être
+  étirée ou écrasée.
+* Une petite table est **compacte** : marges plus fines, boutons plus
+  petits, et ses réglages secondaires (Speed, Auto next hand, Show in BB,
+  Styles, Tile, Replay) passent dans un menu **⋯**, pour laisser la place à
+  la table. Une table peut maintenant descendre à 630 × 440.
+* Avec **plusieurs tables ouvertes**, l'**historique des mains** de chaque
+  table est **masqué** par défaut. Le bouton **History** l'affiche **par-dessus
+  le côté droit de la table**, entre la barre du haut et les boutons, au
+  lieu de pousser la table sur le côté ; il ne concerne que cette table et ne
+  change pas le réglage. De retour à une seule table, l'historique se
+  remet à côté d'elle, comme le dit le réglage.
+
+### ⓘ Ce que veut dire un style de jeu
+
+* Avec **Styles** coché, le style de chaque bot à la table a désormais un
+  **ⓘ** à côté. Le survoler (ou cliquer dessus) explique le style en
+  quelques lignes : son surnom, sa façon de jouer, et **comment le battre**
+  (d'après la page *Bot styles* du guide).
+* Les tables regardées pendant un tournoi l'affichent aussi.
+
+> 📸 *Emplacement de capture : le playground avec deux tables, et
+> l'explication ⓘ d'un style.*
+
+## Changements de l'application
+
+* `frontend/ui/playground.py` : `PlaygroundWindow` (la fenêtre, la table au
+  premier plan, un seul raccourci Ctrl+T), `PlaygroundArea`, `TableFrame`
+  (barre de titre, agrandissement, poignée d'angle) et
+  `clamp_rect(rect, area, minimum)`, qui garde un cadre dans le playground.
+* `MainWindow.playground` ; `open_game_window`, `bring_to_front`,
+  `tile_tables` et `cascade_tables` travaillent dans le playground ;
+  `close_all_tables()` sert à quitter et à fermer le playground.
+* Un `GameWindow` n'est plus une fenêtre de premier niveau mais une partie
+  de son cadre. Son raccourci Ctrl+, agit sur sa propre table (des
+  raccourcis partagés entreraient en conflit), et le Ctrl+T de chaque table
+  est passé au playground.
+* `tile_rects(count, area, chrome)` dimensionne chaque cadre d'après la
+  forme de sa table (`TABLE_SHAPE`) et les contrôles du cadre
+  (`TABLE_CHROME`, normal ou compact) ; `is_compact_frame(size)`.
+* `stage_rect(width, height)` (`frontend/components/table_widget.py`) : où
+  la table est dessinée, sa forme gardée entre `MIN_ASPECT` et `MAX_ASPECT`.
+* `GameScreen.set_compact()` (sous `COMPACT_WIDTH` × `COMPACT_HEIGHT`) et
+  son menu ⋯ ; `GameScreen.set_history_overlay()`, activé par
+  `MainWindow._show_histories()` à l'ouverture et à la fermeture des tables.
+  `MIN_WINDOW_SIZE` passe à 630 × 440.
+* `SeatState.style_tip`, `bot_style_tip(label)`
+  (`frontend/ui/game_screen.py`) et l'`InfoBadge` du siège.
+* Aucun changement du moteur, des bots ni des données sauvegardées.
+
+## Objectifs
+
+* [x] Une seule fenêtre playground pour toutes les tables, écrans de
+      réglages compris
+* [x] Des tables déplacées et redimensionnées uniquement dans le playground
+* [x] Premier plan, agrandissement, Tile et Cascade dans le playground
+* [x] Des tables rangées à la bonne taille pour leur nombre, à la forme
+      d'une table, jamais étirées
+* [x] Des tables compactes, et l'historique par-dessus sa table en
+      multi-tabling
+* [x] Un ⓘ qui explique le style de jeu de chaque bot à la table
+
+## Tests
+
+```text
+1939 passed
 ```
 
 [↑ Retour au sommaire](#sommaire)

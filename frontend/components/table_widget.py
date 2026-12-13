@@ -43,6 +43,11 @@ FULL_RING_SEATS = 7
 FULL_RING_SCALE = 0.86
 """Seven to nine seats: smaller seats, so neighbours never overlap."""
 MIN_SIZE = QSize(480, 240)
+MIN_ASPECT = 1.4
+MAX_ASPECT = 1.8
+"""How far the table's shape follows its room (width / height): beyond, the
+table keeps its shape, centred, rather than look stretched or squashed (a
+table tiled in a wide or a tall frame)."""
 ARC_STEPS = 720
 """Steps measuring the rim, to space the seats evenly along it."""
 
@@ -56,6 +61,25 @@ def table_scale(width: int, height: int, seats: int) -> float:
         scale *= FULL_RING_SCALE
 
     return max(MIN_SCALE, scale)
+
+
+def stage_rect(width: int, height: int) -> QRectF:
+    """Where the table is drawn in a widget of this size: all of it, unless
+    the widget is too wide or too tall for a table's shape (see
+    ``MIN_ASPECT``); the table is then as large as fits, centred."""
+    if width <= 0 or height <= 0:
+        return QRectF(0, 0, max(0, width), max(0, height))
+
+    aspect = min(max(width / height, MIN_ASPECT), MAX_ASPECT)
+    stage_width = min(width, height * aspect)
+    stage_height = stage_width / aspect
+
+    return QRectF(
+        (width - stage_width) / 2,
+        (height - stage_height) / 2,
+        stage_width,
+        stage_height,
+    )
 
 
 @lru_cache(maxsize=64)
@@ -192,10 +216,14 @@ class TableWidget(QWidget):
         super().resizeEvent(event)
         self._layout_children()
 
+    def stage(self) -> QRectF:
+        """Where the table is drawn (see ``stage_rect``)."""
+        return stage_rect(self.width(), self.height())
+
     def _table_rect(self) -> QRectF:
         horizontal = HORIZONTAL_MARGIN * self.scale
 
-        return QRectF(self.rect()).adjusted(
+        return self.stage().adjusted(
             horizontal,
             TOP_MARGIN * self.scale,
             -horizontal,
@@ -216,7 +244,10 @@ class TableWidget(QWidget):
         )
 
     def _apply_scale(self) -> None:
-        self.scale = table_scale(self.width(), self.height(), len(self.seat_widgets))
+        stage = self.stage()
+        self.scale = table_scale(
+            round(stage.width()), round(stage.height()), len(self.seat_widgets)
+        )
         card_size = scaled(BOARD_CARD_SIZE, self.scale)
 
         for seat_widget in self.seat_widgets:

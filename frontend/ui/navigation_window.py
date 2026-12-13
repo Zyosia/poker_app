@@ -37,7 +37,9 @@ class NavigationWindow(QMainWindow):
             theme.SETTINGS_BUTTON_MARGIN, theme.SETTINGS_BUTTON_MARGIN
         )
         self.settings_button.clicked.connect(self.settings_requested)
-        QShortcut(QKeySequence(SETTINGS_SHORTCUT), self, self.settings_requested.emit)
+        self.settings_shortcut = QShortcut(
+            QKeySequence(SETTINGS_SHORTCUT), self, self.settings_requested.emit
+        )
 
     def add_screens(self, *screens: QWidget) -> None:
         for screen in screens:

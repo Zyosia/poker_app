@@ -5,6 +5,7 @@ from collections.abc import Iterator
 from pathlib import Path
 
 import pytest
+from PySide6.QtCore import QRect, QSize
 from PySide6.QtWidgets import QApplication, QLabel
 
 from backend.application.hand_records import load_session_record
@@ -21,6 +22,7 @@ from frontend.components.hand_history import (
 )
 from frontend.ui.arena_watch_screen import ArenaWatchScreen
 from frontend.ui.game_screen import GameScreen
+from frontend.ui.game_window import GameWindow
 from frontend.ui.main_window import MainWindow
 from frontend.ui.replayer_screen import ReplayerScreen
 from tests.frontend.test_game_screen import HUMAN, make_game
@@ -140,21 +142,31 @@ def test_a_played_hand_fills_the_history(
 
 
 @pytest.fixture
-def window(qapp: QApplication, tmp_path: Path) -> Iterator[MainWindow]:
+def window(
+    qapp: QApplication, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> Iterator[MainWindow]:
     window = MainWindow(save_sessions=False, profile=ProfileStore(tmp_path / "p.json"))
+    monkeypatch.setattr(window, "_screen_area", lambda: QRect(0, 0, 1920, 1040))
     yield window
     window.close()
 
 
-def test_the_button_hides_the_history_at_every_table_and_remembers_it(
-    window: MainWindow,
+def resize_table(
+    window: MainWindow, table: GameWindow, width: int, height: int
 ) -> None:
-    first, second = open_table(window, "cash"), open_table(window, "tournament")
-    for table in (first, second):
-        table.push(table.table_screen)
-        table.resize(1200, 760)
+    """Resize the table's frame in the playground, as the user does."""
+    frame = window.playground.frame_of(table)
+    assert frame is not None
+    frame.resize_to(QSize(width, height))
+    QApplication.processEvents()
 
-    screen = first.table_screen
+
+def test_the_button_hides_the_history_and_remembers_it(window: MainWindow) -> None:
+    table = open_table(window, "cash")
+    table.push(table.table_screen)
+    resize_table(window, table, 1200, 760)
+
+    screen = table.table_screen
     assert screen.history_panel.isVisible()
     assert screen.history_button.isChecked()
 
@@ -162,12 +174,70 @@ def test_the_button_hides_the_history_at_every_table_and_remembers_it(
 
     assert not screen.history_panel.isVisible()
     assert not screen.history_button.isChecked()
-    assert not second.table_screen.history_panel.isVisible()
     assert ProfileStore(window.profile.path).settings.show_history is False
-    assert not open_table(window, "spin").table_screen.history_button.isChecked()
 
     window.open_settings().history_check.setChecked(True)
     assert screen.history_panel.isVisible()
+
+
+def test_with_several_tables_the_history_shows_over_its_table(
+    window: MainWindow, qapp: QApplication
+) -> None:
+    """Hidden by default, then over the table's right side, at this table
+    only, and never saved: the tables keep their room."""
+    first = open_table(window, "cash")
+    assert not first.table_screen.history_overlay, "alone: beside the table"
+    second = open_table(window, "tournament")
+
+    for table in (first, second):
+        table.push(table.table_screen)
+        assert table.table_screen.history_overlay
+        assert not table.table_screen.history_panel.isVisible()
+
+    screen = first.table_screen
+    screen.history_button.click()
+    qapp.processEvents()
+
+    assert screen.history_panel.isVisible() and screen.history_button.isChecked()
+    assert not second.table_screen.history_panel.isVisible()
+    assert window.profile.settings.show_history, "the setting is unchanged"
+    panel = screen.history_panel.geometry()
+    table_area = screen.table_widget.geometry()
+    assert panel.right() == table_area.right(), "at the table's right"
+    assert panel.top() == table_area.top()
+    assert panel.bottom() < screen.bottom_panel.geometry().top(), "above the buttons"
+    assert screen.history_panel.parentWidget() is screen
+
+    screen.history_button.click()
+    assert not screen.history_panel.isVisible()
+
+    second.close()
+    qapp.processEvents()
+    assert not screen.history_overlay, "alone again: beside the table"
+    resize_table(window, first, 1200, 760)
+    assert screen.history_panel.isVisible(), "as the setting says"
+
+
+def test_a_small_table_is_compact(window: MainWindow, qapp: QApplication) -> None:
+    """Its secondary controls go in the ⋯ menu, and work from there."""
+    table = open_table(window, "cash")
+    table.push(table.table_screen)
+    screen = table.table_screen
+    assert not screen.compact and not screen.more_button.isVisible()
+
+    resize_table(window, table, 700, 520)
+
+    assert screen.compact
+    assert screen.more_button.isVisible()
+    assert not any(widget.isVisible() for widget in screen.secondary_controls)
+    screen._fill_more_menu()
+    actions = {action.text(): action for action in screen.more_menu.actions()}
+    assert {"Speed", "Show in BB", "Styles", "Tile", "Replay"} <= set(actions)
+    actions["Show in BB"].trigger()
+    assert screen.big_blinds_check.isChecked()
+
+    resize_table(window, table, 1180, 820)
+    assert not screen.compact and screen.speed_combo.isVisible()
 
 
 def test_a_narrow_window_has_no_room_for_the_history(
@@ -178,14 +248,12 @@ def test_a_narrow_window_has_no_room_for_the_history(
     screen = table.table_screen
     needed = screen.history_min_width
     assert 1000 < needed < 1200, "the table's controls need about 800 pixels"
-    table.resize(needed - 40, 600)
-    qapp.processEvents()
+    resize_table(window, table, needed - 40, 700)
 
     assert not screen.history_panel.isVisible()
     assert not screen.history_button.isEnabled()
 
-    table.resize(needed + 40, 700)
-    qapp.processEvents()
+    resize_table(window, table, needed + 40, 700)
     assert screen.history_panel.isVisible()
 
 

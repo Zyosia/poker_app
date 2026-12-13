@@ -1,16 +1,17 @@
-"""One game in its own window: its setup screen, its table, its results.
+"""One game at a table of its own: its setup screen, its table, its results.
 
-Each Cash Game, Tournament or Spin & Go opens in a window of its own, so
-several games are played at once (multi-tabling). The lobby (``MainWindow``)
-owns the profile, the sounds and the settings that every window shares,
-and brings the table waiting for you to the front.
+Each Cash Game, Tournament or Spin & Go opens in a frame of its own inside
+the playground (``PlaygroundWindow``, V3.3), so several games are played at
+once (multi-tabling). The lobby (``MainWindow``) owns the profile, the
+sounds and the settings that every table shares, and brings the table
+waiting for you to the front.
 """
 
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from PySide6.QtCore import Qt, Signal
-from PySide6.QtGui import QCloseEvent, QKeySequence, QShortcut
+from PySide6.QtCore import QSize, Qt, Signal
+from PySide6.QtGui import QCloseEvent
 from PySide6.QtWidgets import QLabel, QWidget
 
 from backend.application.action_clock import ClockPreset, clock_preset
@@ -58,9 +59,15 @@ CLOCK_SETTINGS = {
 YOUR_TURN = "Your turn"
 TILE_SHORTCUT = "Ctrl+T"
 WINDOW_SIZE = (1180, 820)
-"""At most: a smaller screen gets a smaller window."""
-MIN_WINDOW_SIZE = (820, 480)
-"""Small enough for four tables side by side on a full HD screen."""
+"""A new table's frame, at most: a smaller playground gets a smaller one."""
+MIN_WINDOW_SIZE = (630, 440)
+"""A compact table (see ``COMPACT_WIDTH``), the frame's title bar included:
+six tables fit on a full HD screen."""
+TABLE_CHROME = {False: QSize(40, 272), True: QSize(20, 200)}
+"""A table's frame around its table (the felt and the seats): the title bar,
+the controls, the action panel and the margins, for a usual table (False)
+and a compact one (True); a tournament's, with its status bar, the
+largest. Tiling sizes each frame so that its table keeps a table's shape."""
 
 
 class GameWindow(NavigationWindow):
@@ -109,6 +116,9 @@ class GameWindow(NavigationWindow):
             self.bankroll_screen,
         )
         self.show_first(self.quick_screen or self.setup_screen)
+        # The tables share the playground window: each one's shortcut only
+        # works on it, or they would all clash.
+        self.settings_shortcut.setContext(Qt.ShortcutContext.WidgetWithChildrenShortcut)
         self._connect()
         self.apply_settings(lobby.profile.settings)
         self._update_title()
@@ -169,7 +179,6 @@ class GameWindow(NavigationWindow):
         table.history_shown_changed.connect(lobby.set_show_history)
         table.tile_requested.connect(lobby.tile_tables)
         table.replay_requested.connect(self.replay_last_hand)
-        QShortcut(QKeySequence(TILE_SHORTCUT), self, lobby.tile_tables)
         table.your_turn_changed.connect(self._on_your_turn_changed)
 
         if isinstance(table, TournamentScreen):

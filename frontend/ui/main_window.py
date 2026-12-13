@@ -1,10 +1,11 @@
 """Main window, the lobby: the main menu, Bot Arena, the tools and the bankroll.
 
-Each Cash Game, Tournament and Spin & Go opens in a window of its own
-(``GameWindow``), so several games are played at once, as in the rooms
-online (multi-tabling). The lobby lists the open tables, arranges them, and
-brings the table waiting for your decision to the front; when you act
-there, the next table waiting for you comes forward.
+Each Cash Game, Tournament and Spin & Go opens in a frame of its own
+(``GameWindow``) inside the playground (V3.3), one window holding every
+table, so several games are played at once, as in the rooms online
+(multi-tabling). The lobby lists the open tables, arranges them in the
+playground, and brings the table waiting for your decision to the front;
+when you act there, the next table waiting for you comes forward.
 
 The settings open from every window, in their own small window, with the
 ⚙ button at the top left.
@@ -12,9 +13,10 @@ The settings open from every window, in their own small window, with the
 
 import math
 import random
+from collections.abc import Mapping
 from pathlib import Path
 
-from PySide6.QtCore import QPoint, QRect, QSize
+from PySide6.QtCore import QRect, QSize
 from PySide6.QtGui import QCloseEvent, QGuiApplication, QKeySequence, QShortcut
 from PySide6.QtWidgets import QApplication, QWidget
 
@@ -29,6 +31,7 @@ from backend.simulation.tournament_runner import (
     TournamentRunResult,
 )
 from frontend.components.card_widget import CardWidget
+from frontend.components.table_widget import FULL_SIZE
 from frontend.modes import MODES, TOOLS, Mode, ScreenKey
 from frontend.sounds import SoundPlayer
 
@@ -39,11 +42,24 @@ from .arena_setup_screen import ArenaSetupScreen
 from .arena_watch_screen import ArenaWatchScreen
 from .bankroll_screen import BankrollScreen
 from .equity_screen import EquityScreen
-from .game_window import MIN_WINDOW_SIZE, TILE_SHORTCUT, WINDOW_SIZE, GameWindow
+from .game_screen import (
+    COLUMN_SPACING,
+    COMPACT_HEIGHT,
+    COMPACT_WIDTH,
+    HISTORY_WIDTH,
+)
+from .game_window import (
+    MIN_WINDOW_SIZE,
+    TABLE_CHROME,
+    TILE_SHORTCUT,
+    WINDOW_SIZE,
+    GameWindow,
+)
 from .guide_window import close_guide, open_guide
 from .main_menu_screen import MainMenuScreen
 from .my_stats_screen import MyStatsScreen
 from .navigation_window import NavigationWindow
+from .playground import FRAME_BORDER, TITLE_BAR_HEIGHT, PlaygroundWindow
 from .replayer_screen import ReplayerScreen
 from .session_browser_screen import SessionBrowserScreen
 from .settings_dialog import SettingsDialog
@@ -72,59 +88,117 @@ DIALOG_SETTINGS = (
 """What Restore defaults resets: the settings window, but not your name."""
 CASCADE_STEP = 32
 """Pixels between two tables arranged in cascade."""
-TILE_ASPECT = 1.6
-"""Width / height of a tiled table window: the shape of a table, never
-stretched to fill the screen."""
+TABLE_SHAPE = FULL_SIZE.width() / FULL_SIZE.height()
+"""Width / height of a tiled table (the felt and the seats): never
+stretched to fill the playground."""
+WINDOW_EDGE = 4
+"""Around a game window's screens (its own margins), in pixels."""
+FRAME_EXTRA = QSize(
+    2 * FRAME_BORDER + WINDOW_EDGE, TITLE_BAR_HEIGHT + 2 * FRAME_BORDER + WINDOW_EDGE
+)
+"""A frame around its table's screen: the border, the title bar and the
+window's edge."""
+MIN_FRAME_SIZE = QSize(
+    MIN_WINDOW_SIZE[0] + 2 * FRAME_BORDER, MIN_WINDOW_SIZE[1] + 2 * FRAME_BORDER
+)
+"""The smallest frame: a table window at its minimum, in its border."""
 
 
-def tile_rects(count: int, area: QRect) -> list[QRect]:
+def is_compact_frame(frame: QSize) -> bool:
+    """A frame this size shows a compact table (see ``COMPACT_WIDTH``)."""
+    return (
+        frame.width() - FRAME_EXTRA.width() < COMPACT_WIDTH
+        or frame.height() - FRAME_EXTRA.height() < COMPACT_HEIGHT
+    )
+
+
+def tile_rects(
+    count: int,
+    area: QRect,
+    chrome: Mapping[bool, QSize] = TABLE_CHROME,
+    min_size: QSize | None = None,
+) -> list[QRect]:
     """Where to put ``count`` tables side by side (outer frames).
 
-    Every table keeps the same shape (``TILE_ASPECT``) and is as large as
-    the screen allows, never larger than a new table window; the grid
-    (columns and rows) is the one giving the largest tables. The tables fill
-    the screen from the top, centred across it. Too many tables for the
-    minimum window size overlap rather than shrink further.
+    Each frame is sized for its table to keep a table's shape
+    (``TABLE_SHAPE``): the table as large as its share of the area allows,
+    plus the frame's ``chrome`` around it (compact in a small frame). The
+    grid (columns and rows) is the one giving the largest tables, centred
+    in the area. Too many tables for the minimum size overlap rather than
+    shrink further.
     """
     if count <= 0:
         return []
 
-    aspect = TILE_ASPECT
-    min_size = QSize(*MIN_WINDOW_SIZE)
-    max_size = QSize(*WINDOW_SIZE)
-
-    best_width = 0.0
-    best_columns = 1
+    min_size = min_size or MIN_FRAME_SIZE
+    best: tuple[float, int, QSize] | None = None
 
     for columns in range(1, count + 1):
         rows = math.ceil(count / columns)
-        width = min(
-            area.width() / columns,
-            area.height() / rows * aspect,
-            max_size.width(),
-            max_size.height() * aspect,
-        )
+        frame = _tile_frame(area.width() / columns, area.height() / rows, chrome)
 
-        if width > best_width:
-            best_width, best_columns = width, columns
+        if frame is not None and (best is None or frame[0] > best[0]):
+            best = (frame[0], columns, frame[1])
 
-    columns = best_columns
+    if best is None:  # Not even a compact table fits: the minimum, overlapping.
+        columns = math.ceil(math.sqrt(count))
+        size = QSize(min_size)
+    else:
+        _, columns, size = best
+        size = size.expandedTo(min_size)
+
     rows = math.ceil(count / columns)
-    width = max(min_size.width(), int(best_width))
-    height = max(min_size.height(), int(best_width / aspect))
+    width, height = size.width(), size.height()
     step_x = _step(width, columns, area.width())
     step_y = _step(height, rows, area.height())
     left = area.left() + max(0, (area.width() - (columns - 1) * step_x - width) // 2)
+    top = area.top() + max(0, (area.height() - (rows - 1) * step_y - height) // 2)
 
     return [
         QRect(
             left + index % columns * step_x,
-            area.top() + index // columns * step_y,
+            top + index // columns * step_y,
             width,
             height,
         )
         for index in range(count)
     ]
+
+
+def _tile_frame(
+    cell_width: float, cell_height: float, chrome: Mapping[bool, QSize]
+) -> tuple[float, QSize] | None:
+    """The largest frame in a cell whose table keeps a table's shape, with
+    its table's width; None when no table fits."""
+    best: tuple[float, QSize] | None = None
+
+    for compact in (False, True):
+        extra = chrome[compact]
+        table_width = min(
+            cell_width - extra.width(), (cell_height - extra.height()) * TABLE_SHAPE
+        )
+
+        if compact:
+            # A compact table only while the frame is small: no wider.
+            table_width = min(
+                table_width,
+                COMPACT_WIDTH + FRAME_EXTRA.width() - 1 - extra.width(),
+            )
+
+        if table_width <= 0:
+            continue
+
+        frame = QSize(
+            int(table_width + extra.width()),
+            int(table_width / TABLE_SHAPE + extra.height()),
+        )
+
+        if is_compact_frame(frame) == compact and (
+            best is None or table_width > best[0]
+        ):
+            best = (table_width, frame)
+
+    return best
 
 
 def _step(size: int, count: int, room: int) -> int:
@@ -173,6 +247,10 @@ class MainWindow(NavigationWindow):
         """The open games, in the order they were opened."""
         self.waiting_tables: list[GameWindow] = []
         """The tables waiting for your decision, the longest waiting first."""
+        self.playground = PlaygroundWindow()
+        """Where the tables are played (V3.3); shown while a table is open."""
+        self.playground.close_tables = self.close_all_tables
+        self.playground.set_tile_shortcut(TILE_SHORTCUT, lambda: self.tile_tables())
 
         self.main_menu = MainMenuScreen(MODES)
         self.arena_setup_screen = ArenaSetupScreen()
@@ -481,18 +559,29 @@ class MainWindow(NavigationWindow):
         window.your_turn_changed.connect(self._on_your_turn_changed)
         window.closed.connect(self._on_game_window_closed)
         self.game_windows.append(window)
+        self._show_histories()
 
-        area = self._screen_area()
-        window.resize(
-            min(WINDOW_SIZE[0], area.width()), min(WINDOW_SIZE[1], area.height())
+        self.playground.open(self._screen_area())
+        area = self._table_area()
+        offset = CASCADE_STEP * ((number - 1) % 8)
+        self.playground.add_table(
+            window,
+            QRect(
+                offset,
+                offset,
+                min(WINDOW_SIZE[0], area.width()),
+                min(WINDOW_SIZE[1], area.height()),
+            ),
         )
-        offset = CASCADE_STEP * (1 + (number - 1) % 8)
-        window.move(self.pos() + QPoint(offset, offset))
-        window.show()
         self.bring_to_front(window)
         self._refresh_tables_panel()
 
         return window
+
+    def close_all_tables(self) -> bool:
+        """Close every table; False when one stays open (a running
+        tournament you chose to keep playing)."""
+        return all(window.close() for window in list(self.game_windows))
 
     def _on_game_window_closed(self, window: GameWindow) -> None:
         if window in self.game_windows:
@@ -500,6 +589,12 @@ class MainWindow(NavigationWindow):
 
         if window in self.waiting_tables:
             self.waiting_tables.remove(window)
+
+        self.playground.remove_table(window)
+        self._show_histories()
+
+        if not self.game_windows:
+            self.playground.hide()
 
         dialog = self.settings_dialog
 
@@ -512,17 +607,19 @@ class MainWindow(NavigationWindow):
     def _on_your_turn_changed(self, window: GameWindow, waiting: bool) -> None:
         """The table waiting for you comes to the front, unless you are
         deciding at another table; once you acted, the next one comes."""
+        self.playground.set_your_turn(window, waiting)
+
         if waiting:
             if window not in self.waiting_tables:
                 self.waiting_tables.append(window)
 
-            QApplication.alert(window)
+            QApplication.alert(self.playground)
 
             if self._may_bring_forward(window):
                 self.bring_to_front(window)
         elif window in self.waiting_tables:
             self.waiting_tables.remove(window)
-            active = QApplication.activeWindow()
+            active = self.playground.active_table
 
             if (
                 self.waiting_tables
@@ -537,47 +634,86 @@ class MainWindow(NavigationWindow):
         if not self.profile.settings.table_to_front or self.settings_dialog:
             return False
 
-        active = QApplication.activeWindow()
+        active = self.playground.active_table
 
         return not (
             isinstance(active, GameWindow) and active is not window and active.your_turn
         )
 
     def bring_to_front(self, window: GameWindow) -> None:
-        if window.isMinimized():
-            window.showNormal()
-
-        window.raise_()
-        window.activateWindow()
+        """Show the playground, with ``window``'s table in front."""
+        self.playground.open(self._screen_area())
+        self.playground.activate(window)
 
     def _refresh_tables_panel(self) -> None:
         self.main_menu.tables_panel.show_tables(
             [(window.title, window.your_turn) for window in self.game_windows]
         )
 
-    def tile_tables(self) -> None:
-        """Arrange the tables side by side, each keeping a table's shape."""
-        rects = tile_rects(len(self.game_windows), self._screen_area())
+    def _show_histories(self) -> None:
+        """Several tables at once: each one's hand history shows over it,
+        hidden until asked for, so the tables keep their room; a table
+        alone shows it beside it again, as the setting says."""
+        several = len(self.game_windows) > 1
 
-        for window, rect in zip(self.game_windows, rects, strict=True):
-            window.showNormal()
-            frame = window.frameGeometry().size() - window.geometry().size()
-            window.resize(rect.size() - frame)
-            window.move(rect.topLeft())
-            window.raise_()
+        for window in self.game_windows:
+            window.table_screen.set_history_overlay(several)
+
+    def tile_tables(self) -> None:
+        """Arrange the tables side by side in the playground, each as large
+        as its share allows while keeping a table's shape."""
+        if not self.game_windows:
+            return
+
+        self.playground.open(self._screen_area())
+        chrome = dict(TABLE_CHROME)
+
+        if len(self.game_windows) == 1 and self.profile.settings.show_history:
+            # Alone, the table has its hand history beside it.
+            usual = chrome[False]
+            chrome[False] = QSize(
+                usual.width() + HISTORY_WIDTH + COLUMN_SPACING, usual.height()
+            )
+
+        rects = tile_rects(len(self.game_windows), self._table_area(), chrome)
+        self._arrange(list(zip(self.game_windows, rects, strict=True)))
 
     def cascade_tables(self) -> None:
-        """Stack the tables, each a little lower and to the right."""
-        area = self._screen_area()
+        """Stack the tables in the playground, each a little lower and to the
+        right."""
+        if not self.game_windows:
+            return
+
+        self.playground.open(self._screen_area())
+        area = self._table_area()
         width = min(WINDOW_SIZE[0], area.width())
         height = min(WINDOW_SIZE[1], area.height())
 
-        for index, window in enumerate(self.game_windows):
-            window.showNormal()
-            window.resize(width, height)
-            step = CASCADE_STEP * (index % 10)
-            window.move(area.left() + step, area.top() + step)
-            window.raise_()
+        self._arrange(
+            [
+                (window, QRect(step, step, width, height))
+                for index, window in enumerate(self.game_windows)
+                for step in (CASCADE_STEP * (index % 10),)
+            ]
+        )
+
+    def _arrange(self, places: list[tuple[GameWindow, QRect]]) -> None:
+        """Put each table at its place, in order, one above the other; the
+        table played last stays in front."""
+        active = self.playground.active_table
+
+        for window, rect in places:
+            frame = self.playground.raise_table(window)
+
+            if frame is not None:
+                frame.place(rect)
+
+        if isinstance(active, GameWindow):
+            self.playground.activate(active)
+
+    def _table_area(self) -> QRect:
+        """Where the tables go: the playground, in its own coordinates."""
+        return self.playground.area.rect()
 
     def _screen_area(self) -> QRect:
         screen = self.screen() or QGuiApplication.primaryScreen()
@@ -658,10 +794,11 @@ class MainWindow(NavigationWindow):
         if self.settings_dialog is not None:
             self.settings_dialog.close()
 
-        for window in list(self.game_windows):
-            if not window.close():
-                event.ignore()
-                return
+        if not self.close_all_tables():
+            event.ignore()
+            return
+
+        self.playground.dispose()
 
         # Never leave worker processes behind.
         self.arena_progress_screen.cancel()

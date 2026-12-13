@@ -80,6 +80,8 @@ The goal of this project is to progressively build a reliable and extensible pok
 
 - [V3.2 — Quick Spin & Go, Bot Styles](#v32--quick-spin--go-bot-styles)
 
+- [V3.3 — Playground, Bot Style Tips](#v33--playground-bot-style-tips)
+
 - [Later / Maybe](#later--maybe)
 
 - [Development Principles](#development-principles)
@@ -668,7 +670,8 @@ frontend/
 ├── ui/
 │   ├── navigation_window.py  Navigation stack (Back works everywhere), ⚙ button
 │   ├── main_window.py     The lobby: menu, tools, Bot Arena, settings, tables
-│   ├── game_window.py     One game in its own window (V1.3)
+│   ├── game_window.py     One game at a table of its own (V1.3)
+│   ├── playground.py      The window holding every table (V3.3)
 │   ├── settings_dialog.py The settings window (V1.2)
 │   ├── guide_window.py    The Guide: application, bot styles, terms (V2.0)
 │   ├── replayer_window.py The replayer beside a table (V2.1)
@@ -3110,6 +3113,113 @@ the simulation command line writes to `backend/data/simulations/`.
 
 ---
 
+# V3.3 — Playground, Bot Style Tips
+
+**V3.3** gathers every table in one window, the **playground**, and explains
+each bot's play style at the table.
+
+## Features
+
+### 🎪 The playground
+
+- Every **Cash Game**, **Tournament** and **Spin & Go** now opens inside the
+  **playground**, one window for all your tables, as in the online rooms. A
+  mode opens its setup screen (or the Spin & Go buy-ins) in a frame of its
+  own there, then its table, its results and its bankroll screen, as before.
+- A table **moves** by its title bar and **resizes** by its bottom right
+  corner, always **inside the playground**: it stops at its edges, and never
+  gets smaller than a table's minimum size. If the playground is made
+  smaller, the tables are pulled back in.
+- **Double-clicking** the title bar (or its ▢ button) fills the playground
+  with the table, and back. **✕** closes the table (a running tournament
+  still asks first).
+- **Clicking a table** brings it to the front. The table in front has a
+  lighter frame; the table waiting for your decision has a **yellow** frame
+  and title bar, and still comes to the front on its own (setting *Bring the
+  table where it is your turn to the front*).
+- **Tile** (Ctrl+T) and **Cascade**, from the main menu or a table, arrange
+  the tables inside the playground; the table you were playing stays in
+  front.
+- The playground opens over the screen the first time, then keeps the size
+  and place you give it. It hides once its last table is closed, and closing
+  it closes its tables. The lobby, the tournament lobby, the replayer and the
+  watched tables keep windows of their own.
+
+### 🧩 Comfortable multi-tabling
+
+- **Tile** sizes each table for the number of tables and the playground: as
+  large as its share allows, but always in a **table's shape**, never
+  stretched. Two tables on a full HD screen sit side by side at 960 × 859;
+  three to six share the screen without overlapping; one table takes the
+  screen's height, with its hand history beside it.
+- The table itself (felt and seats) always **keeps its proportions**: in a
+  frame too wide or too tall, it stays centred instead of being stretched or
+  squashed.
+- A small table is **compact**: thinner margins, smaller buttons, and its
+  secondary controls (Speed, Auto next hand, Show in BB, Styles, Tile,
+  Replay) move to a **⋯** menu, so the table keeps the room. Tables can now
+  be as small as 630 × 440.
+- With **several tables open**, each table's **hand history is hidden** by
+  default. The **History** button shows it **over the table's right side**,
+  between the top bar and the buttons, instead of pushing the table aside; it
+  is for that table only and does not change the setting. Back to one table,
+  the history shows beside it again, as the setting says.
+
+### ⓘ What a play style means
+
+- With **Styles** ticked, each bot's style at the table now has an **ⓘ**
+  beside it. Pointing at it (or clicking it) explains the style in a few
+  lines: its nickname, how it plays, and **how to beat it** (from the Guide's
+  *Bot styles* page).
+- The tables you watch in a tournament show it too.
+
+> 📸 *Screenshot placeholder: the playground with two tables, and the ⓘ
+> explanation of a style.*
+
+## Application changes
+
+- `frontend/ui/playground.py`: `PlaygroundWindow` (the window, the table in
+  front, one Ctrl+T shortcut), `PlaygroundArea`, `TableFrame` (title bar,
+  maximize, corner grip) and `clamp_rect(rect, area, minimum)`, which keeps a
+  frame inside the playground.
+- `MainWindow.playground`; `open_game_window`, `bring_to_front`,
+  `tile_tables` and `cascade_tables` work in the playground;
+  `close_all_tables()` is shared by quitting and by closing the playground.
+- A `GameWindow` is no longer a top-level window but a part of its frame. Its
+  Ctrl+, shortcut works on its own table (shared shortcuts would clash), and
+  the per-table Ctrl+T moved to the playground.
+- `tile_rects(count, area, chrome)` sizes each frame from its table's shape
+  (`TABLE_SHAPE`) plus the frame's controls (`TABLE_CHROME`, usual or
+  compact); `is_compact_frame(size)`.
+- `stage_rect(width, height)` (`frontend/components/table_widget.py`): where
+  the table is drawn, its shape kept between `MIN_ASPECT` and `MAX_ASPECT`.
+- `GameScreen.set_compact()` (below `COMPACT_WIDTH` × `COMPACT_HEIGHT`) and
+  its ⋯ menu; `GameScreen.set_history_overlay()`, switched by
+  `MainWindow._show_histories()` as tables open and close.
+  `MIN_WINDOW_SIZE` is now 630 × 440.
+- `SeatState.style_tip`, `bot_style_tip(label)` (`frontend/ui/game_screen.py`)
+  and the seat's `InfoBadge`.
+- No change to the engine, the bots or the saved data.
+
+## Objectives
+
+- [x] One playground window for every table, the setup screens included
+- [x] Tables moved and resized only within the playground
+- [x] Bring to front, maximize, tile and cascade inside the playground
+- [x] Tiled tables sized for their number, in a table's shape, never stretched
+- [x] Compact tables, and the hand history over its table when multi-tabling
+- [x] An ⓘ explaining each bot's play style at the table
+
+## Tests
+
+```text
+1939 passed
+```
+
+[↑ Back to table of contents](#table-of-contents)
+
+---
+
 # Later / Maybe
 
 - [ ] Watch mode for Bot Arena tournament runs: moved from V1.0, a tournament
@@ -3195,7 +3305,7 @@ The engine core now has substantial test coverage, and the main rules for bettin
 
 **Alpha 1.1** continues this stabilization with integration and stress tests covering complete hands and sessions.
 
-The suite now contains **1906 passing tests** (`uv run pytest`), covering the simulation and the Bot Arena on top of betting rules, all-ins, re-raises, side pots, splits, showdown, eliminations, dealer rotation, chip conservation, and several complete-hand scenarios executed 100 times.
+The suite now contains **1939 passing tests** (`uv run pytest`), covering the simulation and the Bot Arena on top of betting rules, all-ins, re-raises, side pots, splits, showdown, eliminations, dealer rotation, chip conservation, and several complete-hand scenarios executed 100 times.
 
 The engine core now has sufficient coverage to move to the next stage: improving the engine architecture and introducing player abstraction before implementing simulation.
 

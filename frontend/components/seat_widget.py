@@ -4,7 +4,15 @@ from dataclasses import dataclass
 from enum import Enum
 
 from PySide6.QtCore import QSize, Qt
-from PySide6.QtWidgets import QFrame, QHBoxLayout, QLabel, QVBoxLayout, QWidget
+from PySide6.QtGui import QMouseEvent
+from PySide6.QtWidgets import (
+    QFrame,
+    QHBoxLayout,
+    QLabel,
+    QToolTip,
+    QVBoxLayout,
+    QWidget,
+)
 
 from backend.poker_engine.constants import Card
 from frontend.formatting import format_amount
@@ -48,6 +56,8 @@ class SeatState:
     """Show the stack in big blinds when set, in chips otherwise."""
     style: str = ""
     """The bot's play style, shown under its name ("": not shown)."""
+    style_tip: str = ""
+    """What the style means, behind the ⓘ beside it ("": no ⓘ)."""
 
 
 BORDER_COLORS = {
@@ -55,6 +65,26 @@ BORDER_COLORS = {
     SeatHighlight.ACTING: "#f2c14e",
     SeatHighlight.WINNER: "#3ddc84",
 }
+
+
+INFO_SYMBOL = "ⓘ"
+
+
+class InfoBadge(QLabel):
+    """The ⓘ beside a bot's play style: its explanation shows on hover, or
+    at once on a click."""
+
+    def __init__(self, parent: QWidget | None = None) -> None:
+        super().__init__(INFO_SYMBOL, parent)
+        self.setCursor(Qt.CursorShape.WhatsThisCursor)
+
+    def mousePressEvent(self, event: QMouseEvent) -> None:
+        if self.toolTip():
+            QToolTip.showText(event.globalPosition().toPoint(), self.toolTip(), self)
+            event.accept()
+            return
+
+        super().mousePressEvent(event)
 
 
 class SeatWidget(QFrame):
@@ -69,6 +99,8 @@ class SeatWidget(QFrame):
         self.name_label = QLabel(self)
         self.style_label = QLabel(self)
         self.style_label.hide()
+        self.style_info = InfoBadge(self)
+        self.style_info.hide()
         self.stack_label = QLabel(self)
         self.status_label = QLabel(self)
 
@@ -94,8 +126,15 @@ class SeatWidget(QFrame):
         layout.setContentsMargins(8, 6, 8, 6)
         layout.setSpacing(1)
         layout.addLayout(cards_layout)
+        style_row = QHBoxLayout()
+        style_row.setSpacing(3)
+        style_row.addStretch()
+        style_row.addWidget(self.style_label)
+        style_row.addWidget(self.style_info)
+        style_row.addStretch()
+
         layout.addWidget(self.name_label)
-        layout.addWidget(self.style_label)
+        layout.addLayout(style_row)
         layout.addWidget(self.stack_label)
         layout.addWidget(self.status_label)
 
@@ -151,6 +190,10 @@ class SeatWidget(QFrame):
         self.style_label.setStyleSheet(
             f"color: #8fb8ff; font-size: {self._font_px(STYLE_FONT_PX)}px;"
         )
+        self.style_info.setStyleSheet(
+            "color: #8fb8ff; font-weight: 700;"
+            f" font-size: {self._font_px(STYLE_FONT_PX + 3)}px;"
+        )
         self.stack_label.setStyleSheet(
             "color: #f2c14e; font-weight: 600;"
             f" font-size: {self._font_px(STACK_FONT_PX)}px;"
@@ -167,6 +210,11 @@ class SeatWidget(QFrame):
             self.style_label.setText(state.style)
             self.style_label.setVisible(bool(state.style))
             self._apply_size()
+
+        if state.style_tip != self.style_info.toolTip():
+            self.style_info.setToolTip(state.style_tip)
+
+        self.style_info.setVisible(bool(state.style and state.style_tip))
 
         self.stack_label.setText(format_amount(state.stack, state.big_blind))
         self.status_label.setText(state.status)

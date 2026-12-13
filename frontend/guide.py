@@ -212,9 +212,9 @@ SECTIONS: tuple[Section, ...] = (
                     "<b>2.</b> Choose your opponents: how many, and the play style "
                     "of each. The <b>?</b> button next to the styles opens the "
                     "<b>Bot styles</b> page of this guide.",
-                    "<b>3.</b> Press <b>Play</b>. The table opens in a window of its "
-                    "own; open other modes from the main menu to play several "
-                    "tables at once.",
+                    "<b>3.</b> Press <b>Play</b>. Every game opens in the "
+                    "<b>playground</b>, the window holding your tables; open other "
+                    "modes from the main menu to play several tables at once.",
                 ),
             ),
             Topic(
@@ -342,8 +342,10 @@ SECTIONS: tuple[Section, ...] = (
                 "Reading the table",
                 (
                     "<b>Show in BB</b> shows every amount in big blinds. "
-                    "<b>Styles</b> writes each bot's play style under its name: "
-                    "leave it off to guess the styles from how they play. Once an "
+                    "<b>Styles</b> writes each bot's play style under its name, "
+                    "with an <b>ⓘ</b>: point at it (or click it) for what the "
+                    "style means and how to beat it. Leave it off to guess the "
+                    "styles from how they play. Once an "
                     "all-in is called, the cards are turned face up with each "
                     "player's chance of winning.",
                     "The <b>hand history</b> on the right shows every hand with its "
@@ -355,11 +357,22 @@ SECTIONS: tuple[Section, ...] = (
             Topic(
                 "Several tables",
                 (
-                    "Every game plays in a window of its own. When a table needs "
-                    "you, its window is framed in yellow and comes to the front (it "
-                    "can be turned off in the settings). <b>Tile</b> (Ctrl+T) "
-                    "arranges the tables side by side, <b>Cascade</b> stacks them; "
-                    "the main menu lists the open tables.",
+                    "Every game plays at a table of its own in the "
+                    "<b>playground</b>, one window for all your tables. Drag a "
+                    "table by its title bar and resize it by its bottom right "
+                    "corner: it always stays inside the playground. Double-click "
+                    "the title bar to fill the playground with it, and click a "
+                    "table to bring it to the front.",
+                    "When a table needs you, it is framed in yellow and comes to "
+                    "the front (it can be turned off in the settings). <b>Tile</b> "
+                    "(Ctrl+T) arranges the tables side by side, each as large as "
+                    "fits while keeping a table's shape; <b>Cascade</b> stacks "
+                    "them; the main menu lists the open tables. Closing the "
+                    "playground closes its tables.",
+                    "With several tables, each one's <b>History</b> is hidden; "
+                    "the button shows it over that table's right side. A small "
+                    "table is compact: Speed, Auto next hand, Show in BB, Styles, "
+                    "Tile and Replay move to its <b>⋯</b> menu.",
                 ),
             ),
             Topic(

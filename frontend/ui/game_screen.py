@@ -9,14 +9,15 @@ import time
 from collections.abc import Collection, Mapping
 from typing import Protocol
 
-from PySide6.QtCore import Qt, QTimer, Signal
-from PySide6.QtGui import QResizeEvent
+from PySide6.QtCore import QEvent, QObject, QRect, Qt, QTimer, Signal
+from PySide6.QtGui import QAction, QActionGroup, QResizeEvent
 from PySide6.QtWidgets import (
     QCheckBox,
     QComboBox,
     QFrame,
     QHBoxLayout,
     QLabel,
+    QMenu,
     QProgressBar,
     QPushButton,
     QSizePolicy,
@@ -56,6 +57,7 @@ from frontend.formatting import (
     format_cards,
     format_chips,
 )
+from frontend.guide import BOT_GUIDES
 from frontend.pacing import DEFAULT_TABLE_SPEED, TABLE_SPEEDS, table_speed
 from frontend.runout import (
     RunoutEquity,
@@ -71,6 +73,25 @@ CLOCK_COLORS = {"normal": "#3ddc84", "warning": "#f2a33a", "bank": "#5aa9f2"}
 HISTORY_WIDTH = 290
 COLUMN_SPACING = 14
 SIDE_MARGIN = 16
+MARGINS = (SIDE_MARGIN, 12, SIDE_MARGIN, 16)
+COMPACT_MARGINS = (8, 6, 8, 8)
+PANEL_MARGINS = (16, 12, 16, 12)
+COMPACT_PANEL_MARGINS = (10, 6, 10, 6)
+BOTTOM_HEIGHT = 84
+COMPACT_BOTTOM_HEIGHT = 58
+TABLE_SPACING = 14
+COMPACT_TABLE_SPACING = 6
+BUTTON_HEIGHT = 48
+COMPACT_BUTTON_HEIGHT = 36
+COMPACT_BUTTON_RATIO = 0.7
+"""A compact table's big buttons: this share of their usual width."""
+COMPACT_WIDTH = 900
+COMPACT_HEIGHT = 620
+"""Smaller than this (several tables at once), the table is compact: smaller
+margins and buttons, and its secondary controls move to the ⋯ menu, so the
+table itself keeps the room."""
+OVERLAY_PADDING = 8
+"""Around the hand history when it shows over the table (multi-tabling)."""
 
 
 class TableGame(Protocol):
@@ -100,6 +121,35 @@ def bot_styles(controllers: Mapping[str, PlayerController]) -> dict[str, str]:
         for name, controller in controllers.items()
         if controller.style in BOT_TYPES
     }
+
+
+STYLE_TIP_WIDTH = 300
+"""Pixels: the explanation of a play style wraps to this width."""
+
+
+def bot_style_tip(label: str) -> str:
+    """What a play style means and how to play against it, for the ⓘ next to
+    a bot's style at the table (V3.3); "" for an unknown style."""
+    key = next((key for key, bot in BOT_TYPES.items() if bot.label == label), None)
+
+    if key is None:
+        return ""
+
+    guide = BOT_GUIDES.get(key)
+    lines = [f"<b>{label}</b>"]
+
+    if guide is not None:
+        lines[0] += f" — {guide.nickname}"
+
+    lines.append(BOT_TYPES[key].description)
+
+    if guide is not None:
+        lines.append(f"<b>How to beat it:</b> {guide.how_to_beat}")
+
+    lines.append("<i>More in the Guide, under Bot styles.</i>")
+    body = "<br><br>".join(lines)
+
+    return f'<table width="{STYLE_TIP_WIDTH}"><tr><td>{body}</td></tr></table>'
 
 
 def hand_big_blind(hand: Hand) -> int:
@@ -198,6 +248,7 @@ def build_table_state(
                 dimmed=player.folded,
                 big_blind=big_blind,
                 style=styles.get(player.name, ""),
+                style_tip=bot_style_tip(styles.get(player.name, "")),
             )
         )
 
@@ -325,6 +376,22 @@ class GameScreen(QWidget):
         self.history_button.setToolTip("Show or hide the hand history.")
         self.history_button.clicked.connect(self._on_history_clicked)
         self._history_wanted = True
+        """The setting: the history beside the table, when it is alone."""
+        self._history_overlay = False
+        """Several tables are open: the history shows over the table."""
+        self._overlay_open = False
+        """This table's history shows over it (hidden by default)."""
+        self.compact = False
+        """A small table (multi-tabling): see ``COMPACT_WIDTH``."""
+        self.more_menu = QMenu(self)
+        self.more_menu.aboutToShow.connect(self._fill_more_menu)
+        self.more_button = QPushButton("⋯")
+        self.more_button.setObjectName("small")
+        self.more_button.setToolTip(
+            "Speed, Auto next hand, Show in BB, Styles, Tile and Replay."
+        )
+        self.more_button.setMenu(self.more_menu)
+        self.more_button.hide()
         self.menu_button = QPushButton("Menu")
         self.menu_button.setObjectName("small")
         self.menu_button.clicked.connect(self._on_menu_clicked)
@@ -371,7 +438,7 @@ class GameScreen(QWidget):
         self.bottom_stack = QStackedWidget()
         self.bottom_stack.addWidget(self.action_panel)
         self.bottom_stack.addWidget(self._build_result_page())
-        self.bottom_stack.setFixedHeight(84)
+        self.bottom_stack.setFixedHeight(BOTTOM_HEIGHT)
 
         self._build_layout()
 
@@ -405,15 +472,19 @@ class GameScreen(QWidget):
         top_bar.addWidget(self.replay_button)
         top_bar.addWidget(self.menu_button)
         top_bar.addWidget(self.history_button)
+        top_bar.addWidget(self.more_button)
 
         bottom_panel = QFrame()
         bottom_panel.setObjectName("panel")
+        self.bottom_panel = bottom_panel
         bottom_layout = QVBoxLayout(bottom_panel)
-        bottom_layout.setContentsMargins(16, 12, 16, 12)
+        self.bottom_layout = bottom_layout
+        bottom_layout.setContentsMargins(*PANEL_MARGINS)
         bottom_layout.addWidget(self.clock_bar)
         bottom_layout.addWidget(self.bottom_stack)
 
         left_layout = QVBoxLayout()
+        left_layout.setSpacing(TABLE_SPACING)
         self.left_layout = left_layout
         """Table and bottom panel; subclasses insert above the table."""
         left_layout.addWidget(self.table_widget, stretch=1)
@@ -422,24 +493,130 @@ class GameScreen(QWidget):
         history_title = QLabel("HAND HISTORY")
         history_title.setObjectName("sectionTitle")
         self.history_panel = QWidget()
+        self.history_panel.setObjectName("historyPanel")
+        self.history_panel.setAttribute(Qt.WidgetAttribute.WA_StyledBackground)
         right_layout = QVBoxLayout(self.history_panel)
         right_layout.setContentsMargins(0, 0, 0, 0)
         right_layout.addWidget(history_title)
         right_layout.addWidget(self.history_view, stretch=1)
 
         columns = QHBoxLayout()
+        self.columns = columns
         columns.setSpacing(COLUMN_SPACING)
         columns.addLayout(left_layout, stretch=1)
         columns.addWidget(self.history_panel)
 
         layout = QVBoxLayout(self)
-        layout.setContentsMargins(SIDE_MARGIN, 12, SIDE_MARGIN, 16)
+        layout.setContentsMargins(*MARGINS)
         layout.addLayout(top_bar)
         layout.addLayout(columns, stretch=1)
 
+        # The history over the table follows the table's room.
+        bottom_panel.installEventFilter(self)
+        self.table_widget.installEventFilter(self)
+
     def resizeEvent(self, event: QResizeEvent) -> None:
         super().resizeEvent(event)
+        self.set_compact(self.width() < COMPACT_WIDTH or self.height() < COMPACT_HEIGHT)
         self._show_history_panel()
+
+    def eventFilter(self, watched: QObject, event: QEvent) -> bool:
+        if event.type() in (QEvent.Type.Resize, QEvent.Type.Move) and (
+            self._history_overlay
+        ):
+            self._place_history_overlay()
+
+        return super().eventFilter(watched, event)
+
+    # --- Compact (several tables at once) -------------------------------------
+
+    @property
+    def secondary_controls(self) -> tuple[QWidget, ...]:
+        """What a compact table moves to its ⋯ menu."""
+        return (
+            self.speed_combo,
+            self.auto_next_check,
+            self.big_blinds_check,
+            self.styles_check,
+            self.tile_button,
+            self.replay_button,
+        )
+
+    def set_compact(self, compact: bool) -> None:
+        """Smaller margins and buttons, the secondary controls in the ⋯
+        menu: the table keeps its room in a small window."""
+        if compact == self.compact:
+            return
+
+        self.compact = compact
+
+        for widget in self.secondary_controls:
+            widget.setVisible(not compact)
+
+        self.more_button.setVisible(compact)
+        layout = self.layout()
+        assert layout is not None
+        layout.setContentsMargins(*(COMPACT_MARGINS if compact else MARGINS))
+        self.bottom_layout.setContentsMargins(
+            *(COMPACT_PANEL_MARGINS if compact else PANEL_MARGINS)
+        )
+        self.bottom_stack.setFixedHeight(
+            COMPACT_BOTTOM_HEIGHT if compact else BOTTOM_HEIGHT
+        )
+        self.left_layout.setSpacing(COMPACT_TABLE_SPACING if compact else TABLE_SPACING)
+        height = COMPACT_BUTTON_HEIGHT if compact else BUTTON_HEIGHT
+
+        for widget in self.bottom_stack.findChildren(QWidget):
+            if not isinstance(widget, QPushButton | QSpinBox):
+                continue
+
+            if widget.objectName() == "small":
+                continue  # The bet presets: small already.
+
+            if widget.minimumHeight() in (BUTTON_HEIGHT, COMPACT_BUTTON_HEIGHT):
+                widget.setMinimumHeight(height)
+
+            normal = widget.property("normalMinWidth")
+
+            if normal is None:
+                normal = widget.minimumWidth()
+                widget.setProperty("normalMinWidth", normal)
+
+            widget.setMinimumWidth(
+                round(normal * COMPACT_BUTTON_RATIO) if compact else normal
+            )
+
+    def _fill_more_menu(self) -> None:
+        """The compact table's secondary controls, as they stand."""
+        menu = self.more_menu
+        menu.clear()
+        speeds = menu.addMenu("Speed")
+        group = QActionGroup(speeds)
+
+        for index in range(self.speed_combo.count()):
+            action = QAction(self.speed_combo.itemText(index), speeds)
+            action.setCheckable(True)
+            action.setChecked(index == self.speed_combo.currentIndex())
+            action.triggered.connect(lambda _=False, i=index: self._choose_speed(i))
+            group.addAction(action)
+            speeds.addAction(action)
+
+        for check in (self.auto_next_check, self.big_blinds_check, self.styles_check):
+            action = menu.addAction(check.text())
+            action.setCheckable(True)
+            action.setChecked(check.isChecked())
+            action.toggled.connect(check.setChecked)
+
+        menu.addSeparator()
+
+        for button in (self.tile_button, self.replay_button):
+            action = menu.addAction(button.text())
+            action.setEnabled(button.isEnabled())
+            action.triggered.connect(button.click)
+
+    def _choose_speed(self, index: int) -> None:
+        self.speed_combo.setCurrentIndex(index)
+        self._on_speed_chosen(index)
 
     # --- Hand history -----------------------------------------------------------
 
@@ -451,12 +628,70 @@ class GameScreen(QWidget):
     def set_history_shown(self, shown: bool) -> None:
         """Show or hide the hand history, without emitting the change."""
         self._history_wanted = shown
-        self.history_button.setChecked(shown)
+        self._show_history_panel()
+
+    @property
+    def history_overlay(self) -> bool:
+        """The history shows over the table (several tables are open)."""
+        return self._history_overlay
+
+    @property
+    def overlay_open(self) -> bool:
+        return self._overlay_open
+
+    def set_history_overlay(self, overlay: bool) -> None:
+        """Several tables at once: the history shows over this table's right
+        side, hidden until you ask for it, rather than take room beside it.
+        Back to one table, it shows beside it again, as the setting says."""
+        if overlay == self._history_overlay:
+            return
+
+        self._history_overlay = overlay
+        self._overlay_open = False
+        panel = self.history_panel
+        layout = panel.layout()
+        assert layout is not None
+
+        if overlay:
+            self.columns.removeWidget(panel)
+            pad = OVERLAY_PADDING
+            layout.setContentsMargins(pad, pad, pad, pad)
+        else:
+            layout.setContentsMargins(0, 0, 0, 0)
+            self.columns.addWidget(panel)
+
+        panel.setProperty("overlay", overlay)
+        panel.style().unpolish(panel)
+        panel.style().polish(panel)
         self._show_history_panel()
 
     def _on_history_clicked(self) -> None:
+        if self._history_overlay:
+            self._overlay_open = not self._overlay_open
+            self._show_history_panel()
+            return
+
         self.set_history_shown(not self._history_wanted)
         self.history_shown_changed.emit(self._history_wanted)
+
+    def history_overlay_rect(self) -> QRect:
+        """Over the table's right side, from the top of the table to the
+        action panel."""
+        room = self.columns.geometry()
+        bottom = self.bottom_panel.geometry().top() - COLUMN_SPACING // 2
+        width = min(HISTORY_WIDTH + 2 * OVERLAY_PADDING, room.width())
+
+        return QRect(
+            room.right() + 1 - width,
+            room.top(),
+            width,
+            max(0, bottom - room.top()),
+        )
+
+    def _place_history_overlay(self) -> None:
+        if self._history_overlay and self._overlay_open:
+            self.history_panel.setGeometry(self.history_overlay_rect())
+            self.history_panel.raise_()
 
     @property
     def history_min_width(self) -> int:
@@ -467,8 +702,19 @@ class GameScreen(QWidget):
         return 2 * SIDE_MARGIN + table_column + COLUMN_SPACING + HISTORY_WIDTH
 
     def _show_history_panel(self) -> None:
+        if self._history_overlay:
+            self.history_panel.setVisible(self._overlay_open)
+            self.history_button.setChecked(self._overlay_open)
+            self.history_button.setEnabled(True)
+            self.history_button.setToolTip(
+                "Show or hide this table's hand history, over the table."
+            )
+            self._place_history_overlay()
+            return
+
         room = self.width() >= self.history_min_width
         self.history_panel.setVisible(self._history_wanted and room)
+        self.history_button.setChecked(self._history_wanted)
         self.history_button.setEnabled(room)
         self.history_button.setToolTip(
             "Show or hide the hand history."

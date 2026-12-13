@@ -64,6 +64,35 @@ QPushButton#tableButton[yourTurn="true"] {
 }
 QStackedWidget#tableFrame[yourTurn="true"] { border: 3px solid #f2c14e; }
 
+QWidget#playgroundArea { background-color: #0d1015; }
+QWidget#historyPanel[overlay="true"] {
+    background-color: rgba(18, 22, 29, 240);
+    border: 1px solid #3a4456;
+    border-radius: 8px;
+}
+QFrame#playgroundFrame {
+    background-color: #14181f;
+    border: 2px solid #2c3442;
+    border-radius: 4px;
+}
+QFrame#playgroundFrame[active="true"] { border-color: #5b6b82; }
+QFrame#playgroundFrame[yourTurn="true"] { border-color: #f2c14e; }
+QWidget#playgroundTitleBar { background-color: #1c222c; }
+QWidget#playgroundTitleBar[active="true"] { background-color: #262e3b; }
+QWidget#playgroundTitleBar[yourTurn="true"] { background-color: #f2c14e; }
+QLabel#playgroundTitle { font-size: 12px; font-weight: 600; color: #9aa4b2; }
+QLabel#playgroundTitle[active="true"] { color: #eef1f5; }
+QLabel#playgroundTitle[yourTurn="true"] { color: #14181f; }
+QPushButton#playgroundButton, QPushButton#playgroundClose {
+    padding: 0;
+    font-size: 12px;
+    border-radius: 4px;
+    background-color: transparent;
+    border: none;
+}
+QPushButton#playgroundButton:hover { background-color: #3a4352; }
+QPushButton#playgroundClose:hover { background-color: #b23a3a; }
+
 QScrollArea#handHistory {
     background-color: #10141a;
     border: 1px solid #2c3442;
