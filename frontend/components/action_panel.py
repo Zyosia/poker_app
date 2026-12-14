@@ -4,6 +4,7 @@ from PySide6.QtCore import Qt, Signal
 from PySide6.QtWidgets import (
     QDoubleSpinBox,
     QHBoxLayout,
+    QMessageBox,
     QPushButton,
     QSlider,
     QVBoxLayout,
@@ -13,10 +14,24 @@ from PySide6.QtWidgets import (
 from backend.poker_engine.actions import Action, LegalAction
 from backend.poker_engine.constants import ActionType
 from frontend.formatting import big_blinds_to_chips, format_amount
+from frontend.keybindings import KEYMAP
 
 BIG_BLIND_DECIMALS = 1
 BUTTON_MIN_WIDTH = 120
 """Narrow enough for the hand history to fit beside a table window."""
+
+
+def confirm_free_fold(parent: QWidget) -> bool:
+    """Ask before folding a hand that could check; No is the default."""
+    answer = QMessageBox.question(
+        parent,
+        "Fold",
+        "You can check for free. Fold anyway?",
+        QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+        QMessageBox.StandardButton.No,
+    )
+
+    return answer == QMessageBox.StandardButton.Yes
 
 
 class ActionPanel(QWidget):
@@ -39,6 +54,8 @@ class ActionPanel(QWidget):
         self._amount = 0
         """The "raise to" amount, in chips."""
         self._big_blind: int | None = None
+        self.confirm_free_fold = False
+        """Ask before folding when checking is free (the setting, V3.4.4)."""
 
         self.fold_button = QPushButton("Fold")
         self.fold_button.setObjectName("danger")
@@ -50,6 +67,12 @@ class ActionPanel(QWidget):
         for button in (self.fold_button, self.call_button, self.raise_button):
             button.setMinimumHeight(48)
             button.setMinimumWidth(BUTTON_MIN_WIDTH)
+
+        KEYMAP.tooltip(self.fold_button, "table.fold", "Fold")
+        KEYMAP.tooltip(self.call_button, "table.call", "Check or call")
+        KEYMAP.tooltip(
+            self.raise_button, "table.raise", "Bet or raise the amount chosen"
+        )
 
         self.amount_slider = QSlider(Qt.Orientation.Horizontal)
         self.amount_spin = QDoubleSpinBox()
@@ -86,7 +109,7 @@ class ActionPanel(QWidget):
         layout.addWidget(self.raise_button)
         layout.addLayout(raise_layout, stretch=1)
 
-        self.fold_button.clicked.connect(lambda: self._emit(ActionType.FOLD))
+        self.fold_button.clicked.connect(self._on_fold_clicked)
         self.call_button.clicked.connect(self._on_call_clicked)
         self.raise_button.clicked.connect(self._on_raise_clicked)
         self.amount_slider.valueChanged.connect(self._set_amount)
@@ -279,6 +302,16 @@ class ActionPanel(QWidget):
             self.raise_button.setText(f"Raise to {text}")
 
     # --- Actions ----------------------------------------------------------------
+
+    def _on_fold_clicked(self) -> None:
+        if (
+            self.confirm_free_fold
+            and ActionType.CHECK in self._legal
+            and not confirm_free_fold(self)
+        ):
+            return
+
+        self._emit(ActionType.FOLD)
 
     def _on_call_clicked(self) -> None:
         if ActionType.CALL in self._legal:

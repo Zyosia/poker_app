@@ -545,10 +545,27 @@ class Tournament:
         return 1 + sum(1 for player in self.players_left() if player.stack > stack)
 
     def average_stack(self) -> float:
-        """Average stack of the players still in; the winner's at the end."""
-        left = [player for player in self.players if player.stack > 0]
+        """Average stack of the players still in; the winner's at the end.
 
-        return sum(player.stack for player in left) / len(left)
+        The chips bet in a hand being played still count: otherwise the
+        average would drop with every bet, and nobody would have any chips
+        once everyone is all-in.
+        """
+        chips = {player.name: player.stack for player in self.players}
+        antes = 0  # A big-blind ante: in the pot, but no player's bet.
+
+        for table in self.tables:
+            hand = self.hand if table is self.tables[0] else table.hand
+
+            if hand is not None and not hand.finished:
+                antes += hand.dead_money
+
+                for player in table.session.players:
+                    chips[player.name] += player.total_contribution
+
+        left = [count for count in chips.values() if count > 0]
+
+        return (sum(left) + antes) / len(left)
 
     def prize_for_place(self, place: int) -> int:
         """Prize of a place with the current prize pool."""

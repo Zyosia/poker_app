@@ -76,15 +76,17 @@ def test_the_replayer_opens_the_last_hand_of_the_latest_session(
 
     window.tools_screen.card("replayer").click()
 
-    replayer = window.replayer_screen
-    assert window.current_screen is replayer
+    ground = window.replayer_ground
+    assert ground.isVisible() and len(ground.replays) == 1
+    replayer = ground.replays[0].replayer
+    assert window.current_screen is window.tools_screen, "the lobby stays"
     assert replayer.session is not None
     assert replayer.session.mode == GameMode.SPIN, "the latest session"
     assert replayer.hand_index == len(replayer.session.hands) - 1
     assert replayer.step == 0
 
     replayer.back_button.click()
-    assert window.current_screen is window.tools_screen
+    assert not ground.replays and not ground.isVisible()
 
 
 # --- Replayer ----------------------------------------------------------------------
@@ -198,14 +200,15 @@ def test_the_replayer_follows_the_show_in_bb_setting(
 ) -> None:
     window = open_window(qapp, sessions)
     window.tools_screen.card("replayer").click()
+    replayer = window.replayer_ground.replays[-1].replayer
 
     table = open_table(window, "cash")
 
-    window.replayer_screen.big_blinds_check.setChecked(True)
+    replayer.big_blinds_check.setChecked(True)
 
     assert table.table_screen.show_in_big_blinds
     assert window.profile.settings.show_in_big_blinds
-    assert window.replayer_screen.table_widget.pot_label.text().endswith("BB")
+    assert replayer.table_widget.pot_label.text().endswith("BB")
 
 
 # --- Session browser ---------------------------------------------------------------
@@ -257,11 +260,22 @@ def test_the_browser_opens_the_replayer_on_the_chosen_hand(
     browser.select_hand(4)
     browser.replay_button.click()
 
-    assert window.current_screen is window.replayer_screen
-    assert window.replayer_screen.hand_index == 4
+    replays = window.replayer_ground.replays
+    assert window.current_screen is browser, "the browser stays open"
+    assert len(replays) == 1 and replays[0].replayer.hand_index == 4
 
-    window.replayer_screen.back_button.click()
-    assert window.current_screen is browser
+    browser.select_hand(5)
+    browser.replay_button.click()
+    assert len(replays) == 2, "each hand in a frame of its own"
+    assert replays[1].replayer.hand_index == 5
+
+    browser.select_hand(4)
+    browser.replay_button.click()
+    assert len(replays) == 2, "a hand open already comes to the front"
+    assert window.replayer_ground.active_table is replays[0]
+
+    replays[0].replayer.back_button.click()
+    assert len(replays) == 1
 
 
 def test_the_browser_reports_unreadable_files_and_opens_any_file(
@@ -365,8 +379,7 @@ def test_a_game_played_is_saved_where_the_tools_read(
     window.main_menu.card("tools").click()
     window.tools_screen.card("replayer").click()
 
-    assert window.current_screen is window.replayer_screen
-    assert window.replayer_screen.replay is not None
+    assert window.replayer_ground.replays[-1].replayer.replay is not None
 
 
 # --- Hand histories of other sites -------------------------------------------------
@@ -403,7 +416,7 @@ def test_unseen_cards_stay_face_down_in_the_replayer(
     browser.open_file(path)
     browser.select_hand(0)
     browser.replay_button.click()
-    replayer = window.replayer_screen
+    replayer = window.replayer_ground.replays[-1].replayer
     replayer.show_all_check.setChecked(True)
 
     replayer.last_button.click()

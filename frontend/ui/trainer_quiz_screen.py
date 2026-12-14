@@ -2,8 +2,9 @@
 
 Each question deals a hand in a spot of the charts and draws it at a poker
 table: the positions, the stacks in big blinds, the blinds and bets in
-front of the seats, your two cards. Pick an action (keys F, C, L, R, A),
-then, for a raise, its size (keys 1 to 4). The answer is graded at once:
+front of the seats, your two cards. Pick an action (keys F, C, L, R, A by
+default, changed in the settings), then, for a raise, its size (keys 1 to
+4). The answer is graded at once:
 right, right on a mixed hand, or wrong, with why, and the chart beside it
 with your hand framed. Next question with Enter or Space.
 
@@ -41,17 +42,19 @@ from backend.training.quiz import (
 from frontend.components.chart_grid import ChartGrid, ChartLegend
 from frontend.components.seat_widget import SeatHighlight, SeatState
 from frontend.components.table_widget import TableState, TableWidget
+from frontend.keybindings import KEYMAP
 
 CHIPS_PER_BB = 100
 """The table draws chips: one big blind is 100 of them."""
 CLOCK_TICK_MS = 100
-ACT_KEYS: dict[Act, Qt.Key] = {
-    Act.FOLD: Qt.Key.Key_F,
-    Act.CALL: Qt.Key.Key_C,
-    Act.LIMP: Qt.Key.Key_L,
-    Act.RAISE: Qt.Key.Key_R,
-    Act.ALL_IN: Qt.Key.Key_A,
+ACT_KEYS: dict[Act, str] = {
+    Act.FOLD: "trainer.fold",
+    Act.CALL: "trainer.call",
+    Act.LIMP: "trainer.limp",
+    Act.RAISE: "trainer.raise",
+    Act.ALL_IN: "trainer.all_in",
 }
+"""Each answer's shortcut in the keymap (F, C, L, R, A by default)."""
 ACT_STYLES: dict[Act, str] = {
     Act.FOLD: "danger",
     Act.CALL: "primary",
@@ -59,12 +62,21 @@ ACT_STYLES: dict[Act, str] = {
     Act.RAISE: "accent",
     Act.ALL_IN: "accent",
 }
-SIZE_KEYS = (Qt.Key.Key_1, Qt.Key.Key_2, Qt.Key.Key_3, Qt.Key.Key_4)
+SIZE_KEYS = ("trainer.size1", "trainer.size2", "trainer.size3", "trainer.size4")
+NEXT_KEYS = (Qt.Key.Key_Return, Qt.Key.Key_Enter)
+"""Always go to the next question, besides the user's key."""
 VERDICT_TEXTS = {
     Verdict.RIGHT: ("✔ Right", "#3ddc84"),
     Verdict.MIXED: ("✔ Right (mixed hand)", "#3ddc84"),
     Verdict.WRONG: ("✘ Wrong", "#ff7b7b"),
 }
+
+
+def key_label(text: str, name: str) -> str:
+    """A button's text and its shortcut, as in "Fold  [F]"."""
+    keys = KEYMAP.text(name) if name else ""
+
+    return f"{text}  [{keys.replace('&', '&&')}]" if keys else text
 
 
 def table_state(question: Question) -> TableState:
@@ -409,7 +421,7 @@ class TrainerQuizScreen(QWidget):
             elif act == Act.CALL and question.chart.to_call:
                 text += f" {format_bb(question.chart.to_call)}"
 
-            button = QPushButton(f"{text}  [{ACT_KEYS[act].name[-1]}]")
+            button = QPushButton(key_label(text, ACT_KEYS[act]))
             button.setObjectName(ACT_STYLES[act])
             button.setMinimumHeight(48)
             button.clicked.connect(lambda _=False, a=act: self.choose(a))
@@ -460,7 +472,8 @@ class TrainerQuizScreen(QWidget):
         )
 
         for index, size in enumerate(question.sizes):
-            button = QPushButton(f"{format_bb(size)}  [{index + 1}]")
+            name = SIZE_KEYS[index] if index < len(SIZE_KEYS) else ""
+            button = QPushButton(key_label(format_bb(size), name))
             button.setObjectName("accent")
             button.setMinimumHeight(40)
             button.clicked.connect(lambda _=False, s=size: self.choose_size(s))
@@ -539,27 +552,28 @@ class TrainerQuizScreen(QWidget):
             self.library_requested.emit(self.answer.question.chart)
 
     def keyPressEvent(self, event: QKeyEvent) -> None:
-        key = event.key()
-
-        if self.answer is not None and key in (
-            Qt.Key.Key_Return,
-            Qt.Key.Key_Enter,
-            Qt.Key.Key_Space,
+        """The answers from the keyboard, on the user's keys (V3.4.4)."""
+        if self.answer is not None and (
+            event.key() in NEXT_KEYS or KEYMAP.matches(["trainer.next"], event)
         ):
             self.next_question()
             return
 
         if self.answer is None and self.question is not None:
-            if self.size_panel.isVisible() and key in SIZE_KEYS:
-                index = SIZE_KEYS.index(Qt.Key(key))
+            size = KEYMAP.matches(SIZE_KEYS, event)
+
+            if self.size_panel.isVisible() and size is not None:
+                index = SIZE_KEYS.index(size)
                 sizes = self.question.sizes
 
                 if index < len(sizes):
                     self.choose_size(sizes[index])
                     return
 
+            name = KEYMAP.matches(ACT_KEYS.values(), event)
+
             for act, act_key in ACT_KEYS.items():
-                if key == act_key and act in self.act_buttons:
+                if name == act_key and act in self.act_buttons:
                     self.choose(act)
                     return
 

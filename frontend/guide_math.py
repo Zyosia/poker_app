@@ -426,7 +426,7 @@ SHORTCUTS = Section(
 CALCULATOR = Section(
     key="math-calculator",
     title="How the calculator works",
-    summary="Exact counts, Monte Carlo, weights and the heat map.",
+    summary="Exact counts, Monte Carlo, weights, the replayer and luck.",
     intro=(
         "The equity calculator (Tools) deals the cards still unknown every way "
         "it can and counts who wins. Its <i>The math</i> tab shows each step."
@@ -469,9 +469,42 @@ CALCULATOR = Section(
             "Comfort",
             (
                 "<b>Live results</b> calculates again a moment after each change. "
-                "<b>Ctrl+Enter</b> or <b>F5</b> calculates at once. The <i>Pot "
+                "<b>Ctrl+Enter</b> or <b>F5</b> calculates at once (the key can "
+                "be changed in the settings). The <i>Pot "
                 "odds</i> tab compares a player's equity with the price of a "
                 "call and gives its EV.",
+            ),
+        ),
+        Topic(
+            "In the replayer",
+            (
+                "The replayer's <b>Stats</b> mode (S) counts each player's "
+                "equity with the cards they really held, at every step: on the "
+                "table, as bars, and street by street. A hand nobody saw counts "
+                "as a random hand. Before the flop it is an estimate (≈, about "
+                "±1.5% heads-up, ±2.2% six-handed); from the flop, with every "
+                "hand known, every board is counted. With the <b>Precise</b> "
+                "accuracy (settings, Statistics) the first estimate is shown at "
+                "once, then refined to about ±0.7% heads-up and ±1% six-handed "
+                "as you watch.",
+                "Facing a bet, it gives the price of the call: the equity needed "
+                "is call ÷ (pot after the call), counting only the chips the "
+                "caller can win. Then it judges the decision just played: a fold "
+                "with more equity than needed gave up chips, a call with less "
+                "lost some, before any later betting (implied odds aside).",
+            ),
+        ),
+        Topic(
+            "All-in expectation",
+            (
+                "In <b>Sessions</b>, each all-in before the river is also counted "
+                "at its expectation: every pot you could win × your equity "
+                "against the players who could win it too, less what you put "
+                "in. Real results less expectation is the <b>luck</b> of the "
+                "cards; over many all-ins it tends to zero. The graph draws "
+                "both lines: the gap between them is luck, not skill. Each "
+                "pre-flop all-in is estimated within about ±2.2% heads-up "
+                "(Fast), or ±1% (Precise, about five times as long to count).",
             ),
         ),
     ),

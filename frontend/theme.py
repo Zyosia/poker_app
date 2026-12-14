@@ -305,6 +305,23 @@ QLabel#revealText {
 }
 
 QDialog#settingsDialog { background-color: #14181f; }
+QScrollArea#settingsPage, QWidget#settingsPageContent {
+    background-color: #14181f;
+}
+QListWidget#settingsNavigation {
+    background-color: #101319;
+    border: none;
+    border-right: 1px solid #2c3442;
+    padding-top: 12px;
+    font-size: 14px;
+    outline: 0;
+}
+QListWidget#settingsNavigation::item { padding: 9px 14px; color: #d4d9e1; }
+QListWidget#settingsNavigation::item:hover { background-color: #1a2029; }
+QListWidget#settingsNavigation::item:selected {
+    background-color: #222a36;
+    color: #f2c14e;
+}
 QGroupBox {
     background-color: #1c222c;
     border: 1px solid #2c3442;
@@ -373,6 +390,18 @@ QProgressBar#equityBar {
     height: 10px;
 }
 QProgressBar#equityBar::chunk { background-color: #f2c14e; border-radius: 4px; }
+
+QFrame#statTile {
+    background-color: #1c222c;
+    border: 1px solid #2c3442;
+    border-radius: 10px;
+}
+QLabel#statValue { font-size: 20px; font-weight: 700; }
+QLabel#statValue[tone="good"] { color: #3ddc84; }
+QLabel#statValue[tone="bad"] { color: #ff7b7b; }
+QLabel#statCaption { font-size: 11px; color: #9aa4b2; }
+QWidget#statsContent { background: transparent; }
+QLabel#statsText { font-size: 13px; }
 
 QScrollArea { border: none; background: transparent; }
 QScrollArea QScrollBar:vertical {

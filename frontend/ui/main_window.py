@@ -9,6 +9,11 @@ when you act there, the next table waiting for you comes forward.
 
 The settings open from every window, in their own small window, with the
 ⚙ button at the top left.
+
+V3.4.4: every replay opens in the replayer ground (``ReplayerGround``), a
+window of its own beside the playground, several hands at once. The
+keyboard shortcuts are the user's (``KEYMAP``); the guide opens from any
+window with Ctrl+G.
 """
 
 import math
@@ -16,16 +21,29 @@ import random
 from collections.abc import Mapping
 from pathlib import Path
 
-from PySide6.QtCore import QRect, QSize
-from PySide6.QtGui import QCloseEvent, QGuiApplication, QKeySequence, QShortcut
+from PySide6.QtCore import QRect, QSize, Qt
+from PySide6.QtGui import QCloseEvent, QGuiApplication
 from PySide6.QtWidgets import QApplication, QWidget
 
 from backend.application.bankroll import GameAccount, GameMode
 from backend.application.hand_records import SessionLibrary, SessionRecord
 from backend.application.persistence import SESSION_DIR, new_session_file_path
-from backend.application.profile import MAX_VOLUME, ProfileStore, UserSettings
+from backend.application.profile import (
+    MAX_VOLUME,
+    EquityAccuracy,
+    ProfileStore,
+    UserSettings,
+)
+from backend.application.replay_stats import (
+    ESTIMATE_EVALUATIONS as REPLAYER_FAST,
+)
+from backend.application.replay_stats import (
+    PRECISE_EVALUATIONS as REPLAYER_PRECISE,
+)
 from backend.simulation.config import SimulationConfig
 from backend.simulation.result import SimulationResult
+from backend.simulation.session_stats import ESTIMATE_EVALUATIONS as SESSIONS_FAST
+from backend.simulation.session_stats import PRECISE_EVALUATIONS as SESSIONS_PRECISE
 from backend.simulation.tournament_runner import (
     TournamentRunConfig,
     TournamentRunResult,
@@ -35,6 +53,7 @@ from backend.training.library import range_library
 from backend.training.quiz import Answer, Quiz, QuizSettings
 from frontend.components.card_widget import CardWidget
 from frontend.components.table_widget import FULL_SIZE
+from frontend.keybindings import KEYMAP
 from frontend.modes import MODES, TOOLS, TRAINER_MODES, Mode, ScreenKey
 from frontend.sounds import SoundPlayer
 
@@ -54,7 +73,6 @@ from .game_screen import (
 from .game_window import (
     MIN_WINDOW_SIZE,
     TABLE_CHROME,
-    TILE_SHORTCUT,
     WINDOW_SIZE,
     GameWindow,
 )
@@ -64,7 +82,8 @@ from .my_stats_screen import MyStatsScreen
 from .navigation_window import NavigationWindow
 from .playground import FRAME_BORDER, TITLE_BAR_HEIGHT, PlaygroundWindow
 from .range_library_screen import RangeLibraryScreen
-from .replayer_screen import ReplayerScreen
+from .replayer_ground import ReplayerGround
+from .replayer_window import ReplayerWindow
 from .session_browser_screen import SessionBrowserScreen
 from .settings_dialog import SettingsDialog
 from .tools_screen import ToolsScreen
@@ -93,8 +112,19 @@ DIALOG_SETTINGS = (
     "four_color_deck",
     "bankroll_hints",
     "table_to_front",
+    "confirm_free_fold",
+    "replayer_stats",
+    "equity_accuracy",
+    "runout_equity",
+    "keybindings",
 )
 """What Restore defaults resets: the settings window, but not your name."""
+EQUITY_EVALUATIONS = {
+    EquityAccuracy.FAST: (REPLAYER_FAST, SESSIONS_FAST),
+    EquityAccuracy.PRECISE: (REPLAYER_PRECISE, SESSIONS_PRECISE),
+}
+"""The hand evaluations of an estimate, for each accuracy: in the
+replayer's Stats mode, and in the session statistics."""
 CASCADE_STEP = 32
 """Pixels between two tables arranged in cascade."""
 TABLE_SHAPE = FULL_SIZE.width() / FULL_SIZE.height()
@@ -259,7 +289,13 @@ class MainWindow(NavigationWindow):
         self.playground = PlaygroundWindow()
         """Where the tables are played (V3.3); shown while a table is open."""
         self.playground.close_tables = self.close_all_tables
-        self.playground.set_tile_shortcut(TILE_SHORTCUT, lambda: self.tile_tables())
+        self.playground.set_tile_shortcut(lambda: self.tile_tables())
+        self.replayer_ground = ReplayerGround()
+        """Where the hands are replayed (V3.4.4); shown while one is."""
+        ground = self.replayer_ground
+        ground.settings_requested.connect(lambda: self.open_settings(ground))
+        ground.stats_mode_changed.connect(self.set_replayer_stats)
+        ground.show_in_big_blinds_changed.connect(self.set_show_in_big_blinds)
 
         self.main_menu = MainMenuScreen(MODES)
         self.arena_setup_screen = ArenaSetupScreen()
@@ -268,7 +304,6 @@ class MainWindow(NavigationWindow):
         self.arena_watch_screen = ArenaWatchScreen()
         self.bankroll_screen = BankrollScreen()
         self.tools_screen = ToolsScreen(TOOLS)
-        self.replayer_screen = ReplayerScreen()
         self.equity_screen = EquityScreen()
         self.my_stats_screen = MyStatsScreen()
         self.session_browser_screen = SessionBrowserScreen(self.library)
@@ -309,7 +344,6 @@ class MainWindow(NavigationWindow):
             self.arena_watch_screen,
             self.bankroll_screen,
             self.tools_screen,
-            self.replayer_screen,
             self.equity_screen,
             self.my_stats_screen,
             self.session_browser_screen,
@@ -322,7 +356,7 @@ class MainWindow(NavigationWindow):
         self.show_first(self.main_menu)
         self.settings_requested.connect(self.open_settings)
 
-        self.table_screens = (self.arena_watch_screen, self.replayer_screen)
+        self.table_screens = (self.arena_watch_screen,)
         """The tables of the lobby (watched, not played): amounts in BB."""
 
         for screen in self.table_screens:
@@ -331,6 +365,10 @@ class MainWindow(NavigationWindow):
         self.main_menu.mode_selected.connect(self.open_mode)
         self.main_menu.quit_requested.connect(self.close)
         self.main_menu.guide_requested.connect(lambda: open_guide())
+        self.guide_shortcut = KEYMAP.shortcut(
+            self, "guide", self.open_guide, Qt.ShortcutContext.ApplicationShortcut
+        )
+        """Ctrl+G opens the guide from every window of the application."""
         self.main_menu.bankroll_bar.bankroll_requested.connect(self.open_bankroll)
         self.main_menu.bankroll_bar.reload_requested.connect(self.reload_bankroll)
         self.main_menu.tables_panel.table_selected.connect(
@@ -338,7 +376,7 @@ class MainWindow(NavigationWindow):
         )
         self.main_menu.tables_panel.tile_requested.connect(self.tile_tables)
         self.main_menu.tables_panel.cascade_requested.connect(self.cascade_tables)
-        QShortcut(QKeySequence(TILE_SHORTCUT), self, self.tile_tables)
+        self.tile_shortcut = KEYMAP.shortcut(self, "tile", self.tile_tables)
 
         self.bankroll_screen.back_requested.connect(self.back)
         self.bankroll_screen.changed.connect(
@@ -357,7 +395,6 @@ class MainWindow(NavigationWindow):
 
         self.tools_screen.tool_selected.connect(self.open_tool)
         self.tools_screen.back_requested.connect(self.back)
-        self.replayer_screen.back_requested.connect(self.back)
         self.equity_screen.back_requested.connect(self.back)
         self.my_stats_screen.back_requested.connect(self.back)
         self.my_stats_screen.refresh_requested.connect(self._show_my_stats)
@@ -370,11 +407,18 @@ class MainWindow(NavigationWindow):
     def apply_settings(self) -> None:
         """Show every window as the user's settings say."""
         settings = self.profile.settings
+        KEYMAP.set_keys(settings.keybindings)
         self.sounds.enabled = settings.sound_effects
         self.sounds.set_volume(settings.sound_volume / MAX_VOLUME)
 
         for screen in self.table_screens:
             screen.set_show_in_big_blinds(settings.show_in_big_blinds)
+
+        replayer, sessions = self.equity_evaluations
+        self.replayer_ground.apply(
+            settings.show_in_big_blinds, settings.replayer_stats, replayer
+        )
+        self.session_browser_screen.set_equity_evaluations(sessions)
 
         for window in self.game_windows:
             window.apply_settings(settings)
@@ -386,6 +430,14 @@ class MainWindow(NavigationWindow):
                 window.update()  # Every card is painted again.
 
         self.refresh_bankroll()
+
+    @property
+    def equity_evaluations(self) -> tuple[int, int]:
+        """The estimates' evaluations: in the replayer, in the sessions."""
+        return EQUITY_EVALUATIONS[EquityAccuracy(self.profile.settings.equity_accuracy)]
+
+    def open_guide(self) -> None:
+        open_guide()
 
     def open_settings(self, parent: QWidget | None = None) -> SettingsDialog:
         """Open the settings over ``parent`` (the lobby by default); the
@@ -404,10 +456,18 @@ class MainWindow(NavigationWindow):
                 table.toggle_pause()
                 self._paused_for_settings.append(table)
 
-        dialog = SettingsDialog(self.profile.settings, self.sounds, parent or self)
+        dialog = SettingsDialog(
+            self.profile.settings,
+            self.sounds,
+            parent or self,
+            data_folder=self.data_folder,
+        )
         dialog.setting_changed.connect(self._on_setting_changed)
         dialog.defaults_requested.connect(self.restore_default_settings)
         dialog.delete_all_requested.connect(self.delete_all_data)
+        dialog.open_folder_requested.connect(
+            lambda: settings_module.open_folder(self.data_folder)
+        )
         dialog.finished.connect(self._on_settings_closed)
         self.settings_dialog = dialog
         dialog.open()
@@ -449,6 +509,7 @@ class MainWindow(NavigationWindow):
 
         self.library.delete_all()
         self.profile.reset_data()
+        self.replayer_ground.close_all()  # No replay of a deleted hand.
         self.back_to_first()  # No tool keeps showing a deleted session.
         self.apply_settings()
 
@@ -456,6 +517,13 @@ class MainWindow(NavigationWindow):
             self.settings_dialog.show_settings(self.profile.settings)
 
         return True
+
+    @property
+    def data_folder(self) -> Path:
+        """Where your data is kept: the profile's folder, or the sessions'."""
+        path = self.profile.path
+
+        return path.parent if path is not None else self.session_dir
 
     def paths_in_use(self) -> set[Path]:
         """The session files of the games being played."""
@@ -486,6 +554,20 @@ class MainWindow(NavigationWindow):
             window.table_screen.set_show_in_big_blinds(enabled)
 
         self.save_setting("show_in_big_blinds", enabled)
+        self._apply_to_replays()
+
+    def set_replayer_stats(self, enabled: bool) -> None:
+        """The Stats mode on or off in every replay, and remembered."""
+        self.save_setting("replayer_stats", enabled)
+        self._apply_to_replays()
+
+    def _apply_to_replays(self) -> None:
+        settings = self.profile.settings
+        self.replayer_ground.apply(
+            settings.show_in_big_blinds,
+            settings.replayer_stats,
+            self.equity_evaluations[0],
+        )
 
     def set_show_bot_styles(self, shown: bool) -> None:
         """Show the bots' play styles at every table, and remember it."""
@@ -815,8 +897,6 @@ class MainWindow(NavigationWindow):
             self.trainer_quiz_screen.stop()
         elif screen is self.arena_watch_screen:
             self.arena_watch_screen.stop()
-        elif screen is self.replayer_screen:
-            self.replayer_screen.stop()
         elif screen is self.equity_screen:
             self.equity_screen.stop()
 
@@ -851,9 +931,18 @@ class MainWindow(NavigationWindow):
 
         self.replay_hand(latest, len(latest.hands) - 1)
 
-    def replay_hand(self, session: SessionRecord, index: int) -> None:
-        self.replayer_screen.show_hand(session, index)
-        self.push(self.replayer_screen)
+    def replay_hand(
+        self,
+        session: SessionRecord,
+        index: int,
+        source: str = "",
+        owner: object | None = None,
+    ) -> ReplayerWindow:
+        """Replay a hand in the replayer ground, in front (``owner``, a
+        table, reuses its own frame)."""
+        return self.replayer_ground.open_replay(
+            session, index, self._screen_area(), source=source, owner=owner
+        )
 
     def _show_my_stats(self) -> None:
         self.my_stats_screen.show_scan(self.library.scan())
@@ -889,12 +978,12 @@ class MainWindow(NavigationWindow):
             return
 
         self.playground.dispose()
+        self.replayer_ground.dispose()
 
         # Never leave worker processes behind.
         self.arena_progress_screen.cancel()
         self.arena_progress_screen.wait()
         self.arena_watch_screen.stop()
-        self.replayer_screen.stop()
         self.equity_screen.stop()
         self.trainer_quiz_screen.stop()  # A quiz left midway is saved.
         close_guide()

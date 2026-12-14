@@ -17,7 +17,7 @@ from PySide6.QtWidgets import QWidget
 
 from frontend import theme
 
-ChartPoint = tuple[int, tuple[int, ...]]
+ChartPoint = tuple[int, tuple[float, ...]]
 """(x value, one y value per series)."""
 
 LEFT_MARGIN = 78

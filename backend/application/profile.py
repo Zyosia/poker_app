@@ -45,6 +45,17 @@ class BotCards(StrEnum):
     """Face up during the whole hand (to study or tune the bots)."""
 
 
+class EquityAccuracy(StrEnum):
+    """How many random boards estimate an equity that cannot be counted
+    exactly (V3.4.4): the replayer's Stats mode and the session statistics."""
+
+    FAST = "fast"
+    """Fewer boards: the numbers come at once (about ±1.5% to ±2%)."""
+    PRECISE = "precise"
+    """Five times as many: about twice as precise, refined in the
+    background."""
+
+
 MAX_VOLUME = 100
 
 
@@ -81,9 +92,24 @@ class UserSettings:
     """Multi-tabling: the table waiting for you comes to the front."""
     show_history: bool = True
     """The hand history beside the tables you play."""
+    replayer_stats: bool = False
+    """The replayer's Stats mode (V3.4.3): equity at every step."""
+    equity_accuracy: str = EquityAccuracy.FAST.value
+    """An ``EquityAccuracy`` value (V3.4.4)."""
+    runout_equity: bool = True
+    """Each player's chance of winning shown at the tables once the cards
+    are turned face up after an all-in (V3.4.4)."""
+    confirm_free_fold: bool = False
+    """Ask before folding a hand that could check for free (V3.4.4)."""
+    keybindings: dict[str, str] = field(default_factory=dict)
+    """The keyboard shortcuts the user changed (V3.4.4), by name: only the
+    ones that differ from the defaults; "" turns a shortcut off."""
 
     def to_dict(self) -> dict[str, Any]:
-        return {item.name: getattr(self, item.name) for item in fields(self)}
+        data = {item.name: getattr(self, item.name) for item in fields(self)}
+        data["keybindings"] = dict(self.keybindings)  # A copy, never shared.
+
+        return data
 
     @classmethod
     def from_dict(cls, data: object) -> "UserSettings":
@@ -121,6 +147,15 @@ class UserSettings:
 
         if self.bot_cards not in tuple(BotCards):
             raise ProfileError("The setting bot_cards has an invalid value.")
+
+        if self.equity_accuracy not in tuple(EquityAccuracy):
+            raise ProfileError("The setting equity_accuracy has an invalid value.")
+
+        if not all(
+            isinstance(name, str) and isinstance(keys, str)
+            for name, keys in self.keybindings.items()
+        ):
+            raise ProfileError("The setting keybindings has an invalid value.")
 
 
 @dataclass

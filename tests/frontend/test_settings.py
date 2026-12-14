@@ -139,6 +139,7 @@ def test_an_invalid_name_is_refused_and_the_saved_one_kept(
     window: MainWindow, store: ProfileStore
 ) -> None:
     dialog = window.open_settings()
+    dialog.show_page("Profile & data")
     edit_name(dialog, "   ")
 
     assert dialog.name_error.isVisibleTo(dialog)
@@ -224,7 +225,7 @@ def test_the_table_settings_reach_every_table(
         assert screen.show_in_big_blinds
         assert not screen.auto_next_hand
 
-    assert window.replayer_screen.show_in_big_blinds
+    assert window.replayer_ground.show_in_big_blinds
     saved = ProfileStore(store.path).settings
     assert saved.bot_cards == BotCards.HAND_END
     assert saved.table_speed == "Turbo"
@@ -285,8 +286,8 @@ def test_the_keyboard_shortcut_opens_the_settings_from_any_window(
     table = open_table(window, "cash")
 
     for target in (window, table):
-        shortcut = target.findChild(QShortcut)
-        assert shortcut is not None
+        shortcut = target.settings_shortcut
+        assert isinstance(shortcut, QShortcut)
         assert shortcut.key().toString() == "Ctrl+,"
 
         shortcut.activated.emit()

@@ -10,9 +10,10 @@ waiting for you to the front.
 from pathlib import Path
 from typing import TYPE_CHECKING
 
+import shiboken6
 from PySide6.QtCore import QSize, Qt, Signal
 from PySide6.QtGui import QCloseEvent
-from PySide6.QtWidgets import QLabel, QWidget
+from PySide6.QtWidgets import QLabel, QPushButton, QWidget
 
 from backend.application.action_clock import ClockPreset, clock_preset
 from backend.application.bankroll import GameAccount, InsufficientFundsError
@@ -31,6 +32,7 @@ from backend.application.setup import (
     create_tournament,
 )
 from backend.application.tournament import Tournament
+from frontend.keybindings import KEYMAP
 from frontend.pacing import DEFAULT_TABLE_SPEED
 
 from .bankroll_screen import BankrollScreen
@@ -57,7 +59,6 @@ CLOCK_SETTINGS = {
 }
 """The user's clock choice for each mode's setup screen."""
 YOUR_TURN = "Your turn"
-TILE_SHORTCUT = "Ctrl+T"
 WINDOW_SIZE = (1180, 820)
 """A new table's frame, at most: a smaller playground gets a smaller one."""
 MIN_WINDOW_SIZE = (630, 440)
@@ -119,9 +120,35 @@ class GameWindow(NavigationWindow):
         # The tables share the playground window: each one's shortcut only
         # works on it, or they would all clash.
         self.settings_shortcut.setContext(Qt.ShortcutContext.WidgetWithChildrenShortcut)
+        self._bind_table_keys()
         self._connect()
         self.apply_settings(lobby.profile.settings)
         self._update_title()
+
+    def _bind_table_keys(self) -> None:
+        """Fold, call, raise, pause and replay from the keyboard (V3.4.4):
+        only at the table in front (the one with the focus), so the tables
+        of the playground never take each other's keys."""
+        table = self.table_screen
+        panel = table.action_panel
+        context = Qt.ShortcutContext.WidgetWithChildrenShortcut
+
+        for name, button in (
+            ("table.fold", panel.fold_button),
+            ("table.call", panel.call_button),
+            ("table.raise", panel.raise_button),
+            ("table.pause", table.pause_button),
+            ("table.replay", table.replay_button),
+        ):
+            KEYMAP.shortcut(
+                self, name, lambda button=button: self._press(button), context
+            )
+
+    def _press(self, button: QPushButton) -> None:
+        """Click a button of the table, if it can be clicked (a compact
+        table keeps Replay in its ⋯ menu: the key still works)."""
+        if self.current_screen is self.table_screen and button.isEnabled():
+            button.click()
 
     def _create_setup_screen(self) -> SetupScreen:
         setup: SetupScreen
@@ -204,6 +231,8 @@ class GameWindow(NavigationWindow):
         table.turn_alert = settings.turn_alert
         table.set_bot_cards(BotCards(settings.bot_cards))
         table.set_show_bot_styles(settings.show_bot_styles)
+        table.set_runout_equity(settings.runout_equity)
+        table.action_panel.confirm_free_fold = settings.confirm_free_fold
         self.setup_screen.set_player_name(settings.player_name)
 
         if self.quick_screen is not None:
@@ -482,8 +511,9 @@ class GameWindow(NavigationWindow):
     # --- Replayer -----------------------------------------------------------------
 
     def replay_last_hand(self) -> ReplayerWindow | None:
-        """Open the replayer, in a window of its own, on the last hand
-        played at this table; the game goes on meanwhile."""
+        """Open the replayer, in the replayer ground (this table's own frame
+        there), on the last hand played at this table; the game goes on
+        meanwhile."""
         table = self.table_screen
         game = table.game
 
@@ -496,12 +526,9 @@ class GameWindow(NavigationWindow):
         if index is None:
             return None
 
-        if self.replayer_window is None:
-            self.replayer_window = ReplayerWindow(self.windowTitle())
-
-        replayer = self.replayer_window.replayer
-        replayer.set_show_in_big_blinds(self.lobby.profile.settings.show_in_big_blinds)
-        self.replayer_window.show_hand(session, index)
+        self.replayer_window = self.lobby.replay_hand(
+            session, index, source=self.title, owner=self
+        )
 
         return self.replayer_window
 
@@ -527,10 +554,13 @@ class GameWindow(NavigationWindow):
             event.ignore()
             return
 
-        for window in (self.replayer_window, self.lobby_window):
-            if window is not None:
-                window.close()
-                window.deleteLater()
+        if self.lobby_window is not None:
+            self.lobby_window.close()
+            self.lobby_window.deleteLater()
+
+        if self.replayer_window is not None and shiboken6.isValid(self.replayer_window):
+            # The replay stays open to study; the next table's are its own.
+            self.replayer_window.owner = None
 
         self.replayer_window = None
         self.lobby_window = None

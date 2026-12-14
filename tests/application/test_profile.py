@@ -145,8 +145,28 @@ def test_a_profile_from_an_older_version_gets_the_new_defaults() -> None:
         {"sound_volume": 101},
         {"sound_volume": -1},
         {"bot_cards": "sometimes"},
+        {"equity_accuracy": "perfect"},
+        {"keybindings": {"guide": 7}},
+        {"keybindings": ["guide"]},
     ],
 )
 def test_settings_reject_invalid_values(data: dict[str, object]) -> None:
     with pytest.raises(ProfileError):
         UserSettings.from_dict(data)
+
+
+def test_the_v3_4_4_settings_are_saved_and_read_back(path: Path) -> None:
+    store = ProfileStore(path)
+    settings = store.settings
+    settings.equity_accuracy = "precise"
+    settings.runout_equity = False
+    settings.confirm_free_fold = True
+    settings.keybindings = {"guide": "Ctrl+J", "table.fold": ""}
+    store.save()
+
+    again = ProfileStore(path).settings
+    assert again.equity_accuracy == "precise"
+    assert (again.runout_equity, again.confirm_free_fold) == (False, True)
+    assert again.keybindings == {"guide": "Ctrl+J", "table.fold": ""}
+    assert UserSettings().keybindings == {}, "the defaults: no key changed"
+    assert settings.to_dict()["keybindings"] is not settings.keybindings

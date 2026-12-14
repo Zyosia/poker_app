@@ -82,6 +82,8 @@ L'objectif de ce projet est de construire progressivement un moteur de poker fia
 
 * [V3.4.2 — Calculateur d'équité, guide Équité et maths](#v342--calculateur-déquité-guide-équité-et-maths)
 
+* [V3.4.3 — Mode Stats du replayer, statistiques des sessions](#v343--mode-stats-du-replayer-statistiques-des-sessions)
+* [V3.4.4 — Réglages en pages, raccourcis clavier, fenêtre du replayer](#v344--réglages-en-pages-raccourcis-clavier-fenêtre-du-replayer)
 * [Plus tard / peut-être](#plus-tard--peut-être)
 
 * [Principes de développement](#principes-de-développement)
@@ -662,6 +664,7 @@ backend/
 │   ├── equity.py          Équité après un all-in (V1.0.1), calculateur (V1.1),
 │   │                      poids et équité main par main (V3.4.2)
 │   ├── equity_math.py     Outs, règle de 2 et 4, cote du pot, EV, alpha, MDF (V3.4.2)
+│   ├── replay_stats.py    Mode Stats du replayer : équité, cote du pot (V3.4.3)
 │   ├── ranges.py          Mains de départ, notation des ranges, préréglages (V1.1.1),
 │   │                      ranges pondérées « AQs:0.5 » (V3.4.2)
 │   ├── game_modes.py      Cash game, tournoi, Spin & Go
@@ -708,6 +711,7 @@ backend/
     ├── tournament_runner.py  Séries de tournois et de Spin & Go (V1.0)
     ├── tournament_stats.py   Places, ITM et ROI
     ├── my_stats.py        Statistiques du joueur depuis ses sessions (V1.1)
+    ├── session_stats.py   Stats d'une sélection de sessions, chance (V3.4.3)
     └── cli.py             python -m backend.simulation …
 
 frontend/
@@ -721,6 +725,7 @@ frontend/
 ├── guide_model.py         Ses pages : sections, sous-sections, termes (V3.4.2)
 ├── guide_math.py          Les pages « Equity & math » du Guide (V3.4.2)
 ├── guide_terms.py         Le vocabulaire du Guide : bases, statistiques, stratégie
+├── keybindings.py         Tous les raccourcis clavier, ceux choisis (V3.4.4)
 ├── sounds.py              Effets sonores et leur lecteur (V1.2)
 ├── sound_synthesis.py     Fabrique les fichiers son (python -m frontend.sound_synthesis)
 ├── assets/sounds/         Les effets sonores (WAV)
@@ -729,9 +734,10 @@ frontend/
 │   ├── main_window.py     Le lobby : menu, outils, Bot Arena, réglages, tables
 │   ├── game_window.py     Une partie à sa propre table (V1.3)
 │   ├── playground.py      La fenêtre qui réunit toutes les tables (V3.3)
-│   ├── settings_dialog.py La fenêtre des réglages (V1.2)
+│   ├── settings_dialog.py La fenêtre des réglages, en pages (V1.2, V3.4.4)
 │   ├── guide_window.py    Le Guide : arbre de pages, fiches de termes (V2.0, V3.4.2)
-│   ├── replayer_window.py Le relecteur à côté d'une table (V2.1)
+│   ├── replayer_ground.py La fenêtre qui réunit les relectures (V3.4.4)
+│   ├── replayer_window.py Une relecture, dans un de ses cadres (V2.1, V3.4.4)
 │   ├── tournament_lobby.py, bot_manager_dialog.py  Lobby et bots (V3.1)
 │   ├── table_spectator_window.py  Regarder une autre table (V3.1.1)
 │   ├── spin_quick_screen.py  Spin & Go en un clic (V3.2)
@@ -743,8 +749,9 @@ frontend/
 │   │   arena_results_screen.py, arena_watch_screen.py  Bot Arena
 │   ├── trainer_setup_screen.py, trainer_quiz_screen.py,
 │   │   trainer_stats_screen.py, range_library_screen.py  Trainer (V3.4.1)
-│   └── tools_screen.py, replayer_screen.py, equity_screen.py,
-│       my_stats_screen.py, session_browser_screen.py   Outils (V1.1)
+│   ├── tools_screen.py, replayer_screen.py, equity_screen.py,
+│   │   my_stats_screen.py, session_browser_screen.py   Outils (V1.1)
+│   └── replay_stats_panel.py, session_stats_panel.py  Leurs stats (V3.4.3)
 └── components/            Carte, siège, table, panneau d'actions, graphiques,
                            choix de l'horloge, ligne buy-in et bankroll,
                            sélecteur de cartes, grille des ranges, barre de
@@ -977,7 +984,7 @@ Chip integrity
 [V3.1.1](#v311--limit-holdem-tables-en-direct)) :
 
 ```text
-2033 passed
+2107 passed
 ```
 
 ### État actuel
@@ -3736,6 +3743,279 @@ pages.
 
 ```text
 2033 passed
+```
+
+[↑ Retour au sommaire](#sommaire)
+
+---
+
+# V3.4.3 — Mode Stats du replayer, statistiques des sessions
+
+La **V3.4.3** fait du replayer et du navigateur de sessions des outils
+d'étude : le replayer montre l'**équité** de chaque joueur à chaque étape,
+et le navigateur additionne les **statistiques** de n'importe quelle
+sélection de sessions.
+
+## Fonctionnalités
+
+### ▶ Replayer (l'écran Outils et le replayer à côté d'une table)
+
+* **Mode Stats** (case *Stats*, ou **S** ; retenu) :
+  * l'**équité** de chaque joueur (sa chance de gagner le pot avec les
+    cartes qu'il avait vraiment) sur la table, sous son tapis, à chaque
+    étape ;
+  * un **panneau de statistiques** sous l'historique : une barre d'équité
+    par joueur encore dans le coup, avec sa main faite (*« Alex · pair »*),
+    et la façon dont elle a été comptée (exacte, ou estimation avec sa
+    marge) ;
+  * **les maths de chaque décision** : face à une mise, *« 200 to call for
+    a pot of 650 after the call: needs 30.8%, has 41% »*, avec ce que
+    rapporte un call en moyenne, et la décision qui vient d'être jouée
+    jugée de la même façon ;
+  * l'**équité par street** : l'équité de chacun à l'arrivée du flop, de la
+    turn et de la river (— une fois couché).
+* Une main que personne n'a vue (historiques importés) compte comme une
+  main au hasard.
+* **Curseur de progression** pour aller à n'importe quelle étape, et
+  **liste des mains de la session** (*« #12  A♠ K♦  +120 »*).
+* Fluide : l'étape affichée est comptée tout de suite (10 à 60 ms environ),
+  le reste du coup en arrière-plan, une situation par image, et chaque
+  situation une seule fois.
+
+### ☰ Navigateur de sessions
+
+* **Plusieurs sessions à la fois** : Ctrl+clic, Maj+clic, Ctrl+A ou
+  *Select all*. Leurs mains, leur graphique et leurs statistiques
+  s'additionnent (en grosses blindes : les jetons de parties différentes ne
+  s'additionnent pas).
+* Onglet **Statistics** (Ctrl+Tab depuis la V3.4.4) : tuiles (mains, résultat, bb/100, mains
+  gagnées, chance aux all-ins), résultats (intervalle à 95 % du taux de
+  gain, à l'abattage et sans, plus gros gain et perte, all-ins, tournois et
+  Spin & Go), tendances (VPIP, PFR, 3-bet, agressivité, WTSD, W$SD,
+  c-bet…) et résultats par position.
+* **Espérance des all-ins** : chaque all-in avant la river compte aussi
+  pour son espérance : chaque pot jouable × votre équité contre les joueurs
+  qui peuvent le gagner aussi, moins votre mise. Le graphique la trace à
+  côté du résultat réel ; l'écart est la chance des cartes.
+* **Filtres des mains** : toutes, jouées, gagnées, perdues, abattages,
+  all-ins. Résultats en vert et rouge ; Entrée rejoue la main choisie.
+* **Compté une fois, en arrière-plan** : chaque session est comptée
+  quelques mains à la fois (30 ms entre deux images) puis gardée : changer
+  de sélection ensuite est immédiat.
+
+### ? Le Guide
+
+* *How the calculator works* explique le mode Stats du replayer et
+  l'espérance des all-ins ; la page Outils les mentionne.
+
+## D'où viennent les chiffres
+
+* L'équité vient du calculateur : à partir du flop, chaque tableau est
+  compté quand toutes les mains sont connues ; avant, une estimation à
+  graine fixe (8 000 évaluations : ±1,5 % à deux, ±2,2 % à six, mesuré).
+* L'équité nécessaire à un call est call ÷ (pot après le call), en ne
+  comptant que les jetons que le joueur peut gagner.
+* L'espérance des all-ins répartit chaque pot exactement : sur les joueurs
+  à l'abattage, les espérances font le total du pot (testé sur chaque
+  all-in des sessions de test). Un all-in préflop est estimé avec 4 000
+  évaluations (±2,2 % environ à deux, les erreurs se compensant sur de
+  nombreux all-ins) : 40 sessions et 1 600 mains se comptent en moins de
+  4 secondes, en arrière-plan.
+
+## Changements de l'application
+
+* `backend/application/replay_stats.py` (nouveau) : `replay_facts`
+  (`StepFacts`), `Decision`, `ReplayEquity` (`EquityView`),
+  `street_starts`, `made_hand`.
+* `backend/simulation/session_stats.py` (nouveau) : `SessionStats`,
+  `SessionCounter`, `session_stats`, `combine`, `all_in_expectation`.
+* `my_stats.session_tendencies` et `add_finish` deviennent publics.
+* `ReplayerScreen` : `stats_check`, `stats_panel` (`ReplayStatsPanel`),
+  `step_slider`, `hand_combo`, `stats_mode_changed` ; le réglage
+  `replayer_stats`.
+* `SessionBrowserScreen` : plusieurs sessions (`selected_sessions`,
+  `select_sessions`), `tabs`, `stats_panel` (`SessionStatsPanel`),
+  `hand_filter_combo`, comptage sur minuterie (`finish_counting`).
+* Les valeurs de `LineChart` peuvent être décimales (grosses blindes).
+
+## Objectifs
+
+* [x] Mode Stats du replayer : l'équité à chaque étape
+* [x] Les maths de chaque décision dans le replayer
+* [x] Statistiques d'une ou plusieurs sessions, calculées en direct et
+      gardées
+* [x] Espérance des all-ins (chance) dans les statistiques et le graphique
+* [x] Replayer et navigateur plus pratiques (curseur, liste des mains,
+      filtres, onglets)
+
+## Tests
+
+```text
+2066 passed
+```
+
+[↑ Retour au sommaire](#sommaire)
+
+---
+
+# V3.4.4 — Réglages en pages, raccourcis clavier, fenêtre du replayer
+
+La **V3.4.4** range les réglages en pages, rend chaque raccourci clavier
+visible et modifiable, laisse choisir entre vitesse et précision pour les
+estimations d'équité, ouvre chaque relecture dans une fenêtre à part et
+supprime plusieurs sessions à la fois.
+
+## Fonctionnalités
+
+### ⚙ Réglages en pages
+
+La fenêtre des réglages liste ses pages à gauche, comme le guide :
+
+* **Gameplay** : les cartes des bots, la vitesse de la table, les styles de
+  jeu, la main suivante distribuée toute seule, la table qui vous attend
+  mise au premier plan, les conseils de bankroll, et (nouveau) **demander
+  avant de se coucher quand on pouvait checker gratuitement** (désactivé
+  par défaut).
+* **Audio & display** : effets sonores, volume, son quand c'est votre tour ;
+  jeu de quatre couleurs, montants en grosses blindes, historique des mains.
+* **Statistics** (nouveau) :
+  * **précision de l'équité** : *Fast* (les chiffres tout de suite) ou
+    *Precise* (cinq fois plus de tableaux tirés au hasard, environ deux fois
+    plus précis, affiné en arrière-plan) ;
+  * ouvrir le replayer en mode Stats ;
+  * (nouveau) afficher la chance de gagner de chacun après un all-in aux
+    tables (activé par défaut).
+* **Controls** (nouveau) : chaque raccourci clavier, rangé selon l'endroit
+  où il fonctionne (General, Tables, Replayer, Session browser, Trainer,
+  Equity calculator).
+  * Pour changer un raccourci, cliquer dessus puis appuyer sur les
+    nouvelles touches.
+  * ✕ désactive un raccourci ; ↺ lui rend ses touches par défaut ;
+    *Restore the default keys* les rétablit toutes.
+  * Des touches déjà prises là où le raccourci fonctionne sont refusées,
+    avec leur usage.
+  * Un changement s'applique tout de suite dans toutes les fenêtres
+    ouvertes, infobulles comprises.
+* **Profile & data** : votre nom, le dossier où sont gardées vos données
+  (*Open the data folder*, pour les sauvegarder) et *Delete all data…*.
+* *Restore defaults* rétablit toutes les pages (touches comprises), sauf
+  votre nom.
+
+### ⌨ Clavier
+
+| Où | Touches par défaut |
+|---|---|
+| Partout | **Ctrl+G** ouvre le guide (nouveau), Ctrl+, les réglages, Ctrl+T dispose les tables ou les relectures |
+| À la table au premier plan (nouveau) | **F** se coucher, **C** checker ou suivre, **R** miser ou relancer le montant choisi, **P** pause, **H** revoir la dernière main |
+| Dans la relecture au premier plan | Début, ←, Espace, →, Fin, PgPréc, PgSuiv, **S** Stats, **A** toutes les cartes (nouveau), **B** montants en BB (nouveau) |
+| Navigateur de sessions | **Ctrl+Tab** onglet Hands ou Statistics, **Suppr** supprimer les sessions choisies (nouveau) |
+| Trainer | F, C, L, R, A, puis 1 à 4 pour une taille ; Espace (ou Entrée) pour la question suivante |
+| Calculateur d'équité | Ctrl+Entrée (Ctrl+Entrée du pavé et F5 aussi) |
+
+* Les touches d'une table n'agissent que sur la table au premier plan (celle
+  qui a le focus), celles d'une relecture que sur la relecture au premier
+  plan : tables et relectures ne se volent jamais leurs touches.
+* Corrigé : le Ctrl+T du navigateur de sessions (V3.4.3) entrait en conflit
+  avec le Ctrl+T du lobby (disposer les tables), et aucun des deux ne
+  fonctionnait là ; changer d'onglet se fait maintenant avec Ctrl+Tab.
+
+### ▶ La fenêtre du replayer
+
+* Chaque relecture s'ouvre dans la **fenêtre du replayer**, une fenêtre à
+  part à côté du playground : une relecture n'est jamais mêlée aux tables
+  que vous jouez.
+* Chaque main rejouée s'ouvre dans **son propre cadre**, pour étudier
+  plusieurs mains côte à côte. Cela vaut pour les Outils, le *Replay hand*
+  du navigateur de sessions et le *Replay* d'une table.
+* Une main déjà ouverte passe au premier plan au lieu de s'ouvrir deux
+  fois ; une table réutilise son propre cadre pour ses relectures suivantes
+  (le cadre reste ouvert quand la table se ferme).
+* Les cadres se déplacent, se redimensionnent, remplissent la fenêtre
+  (double-clic) et se disposent côte à côte (**Ctrl+T**) comme les tables.
+* Le mode Stats et les montants en grosses blindes suivent les réglages
+  dans chaque relecture.
+* Le lobby reste où il était : rejouer une main depuis le navigateur de
+  sessions ne quitte plus le navigateur.
+
+### ≈ Précision ou vitesse
+
+* En **Precise**, le replayer affiche une première estimation tout de
+  suite, puis l'affine par étapes d'environ 20 ms au plus ; la marge
+  affichée diminue au fur et à mesure.
+* Les statistiques des sessions comptent chaque all-in par étapes (1 000
+  évaluations, environ 20 ms), quelle que soit la précision. La plus longue
+  pause pendant le comptage passe de 86 ms (V3.4.3) à environ 10 ms (Fast),
+  environ 20 ms (Precise).
+* Changer la précision recompte les sessions affichées et affine les
+  relectures ouvertes.
+
+### ☰ Navigateur de sessions
+
+* **Plusieurs sessions supprimées à la fois** : les sélectionner, puis
+  *Delete N sessions* (ou **Suppr**). Une seule confirmation les liste (les
+  six premières par leur nom).
+* Une session encore en cours de jeu, ou un fichier hors du dossier des
+  sessions, est gardé ; le bouton indique combien de sessions de la
+  sélection ne peuvent pas être supprimées.
+
+### ? Le Guide
+
+* *At the table* explique les pages des réglages, les touches et Ctrl+G.
+* La page Outils explique la fenêtre du replayer.
+* *How the calculator works* donne les marges des deux précisions.
+
+## D'où viennent les chiffres
+
+Mesuré avec le calculateur d'équité (estimations à graine fixe, marges à
+95 %) :
+
+| | Fast | Precise |
+|---|---|---|
+| Replayer, à deux avant le flop | ±1,5 % (4 000 tableaux) | ±0,7 % (20 000 tableaux) |
+| Replayer, à six avant le flop | ±2,2 % (1 333 tableaux) | ±1,0 % (6 666 tableaux) |
+| Statistiques des sessions, un all-in à deux | ±2,2 % (2 000 tableaux) | ±1,0 % (10 000 tableaux) |
+| 20 sessions, 538 mains, comptées en | 0,8 s | 3,9 s |
+| Plus longue pause pendant le comptage | environ 10 ms | environ 20 ms |
+
+Une fois le flop distribué avec toutes les mains connues, chaque tableau
+est compté (exact) dans les deux précisions. Une relecture affiche sa
+première estimation en environ 50 ms dans les deux cas.
+
+## Changements de l'application
+
+* `frontend/keybindings.py` (nouveau) : `ACTIONS` (`KeyAction`), `KEYMAP`
+  (`Keymap` : `shortcut`, `tooltip`, `matches`, `set_keys`), `conflicts`,
+  `overrides`.
+* `frontend/ui/replayer_ground.py` (nouveau) : `ReplayerGround`
+  (`open_replay`, `apply`, `tile`), `grid_rects`.
+* `ReplayerWindow` : un cadre de la fenêtre du replayer, titré d'après sa
+  main (`owner`, `shows`).
+* `PlaygroundWindow` : son propre titre, son texte quand elle est vide et
+  le nom de ce qu'elle contient.
+* `SettingsDialog` : des pages (`show_page`) ; la page Controls (`set_key`,
+  `restore_default_keys`), le dossier des données
+  (`open_folder_requested`).
+* `UserSettings` : `equity_accuracy` (`EquityAccuracy`), `runout_equity`,
+  `confirm_free_fold`, `keybindings` (seulement les touches changées).
+* `ReplayEquity` : `refine`, `done`, `set_evaluations`.
+* `SessionCounter.step`, `AllInJob` : comptage par étapes.
+* `MainWindow` : l'écran replayer du lobby disparaît ; `replayer_ground`,
+  `replay_hand` y ouvre un cadre.
+
+## Objectifs
+
+* [x] Réglages rangés en pages, avec un panneau à gauche comme le guide
+* [x] Chaque raccourci clavier visible et modifiable ; Ctrl+G ouvre le guide
+* [x] Réglages des statistiques : précision ou vitesse, mode Stats, chances
+      après un all-in
+* [x] Plusieurs sessions supprimées à la fois
+* [x] Chaque relecture dans une fenêtre à part, plusieurs mains côte à côte,
+      jamais parmi les tables
+
+## Tests
+
+```text
+2107 passed
 ```
 
 [↑ Retour au sommaire](#sommaire)

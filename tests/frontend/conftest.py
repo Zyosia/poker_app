@@ -2,7 +2,9 @@
 
 import gc
 import os
+import sys
 from collections.abc import Callable, Iterator
+from types import TracebackType
 
 import pytest
 
@@ -11,6 +13,7 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 from PySide6.QtCore import QCoreApplication, QEvent  # noqa: E402
 from PySide6.QtWidgets import QApplication, QWidget  # noqa: E402
 
+from frontend.keybindings import KEYMAP  # noqa: E402
 from frontend.ui import tournament_screen  # noqa: E402
 from frontend.ui.arena_progress_screen import ArenaProgressScreen  # noqa: E402
 from frontend.ui.arena_watch_screen import ArenaWatchScreen  # noqa: E402
@@ -80,6 +83,26 @@ def clean_up_widgets(qapp: QApplication) -> Iterator[None]:
     yield
     close_guide()  # The guide is one window kept by its module.
     destroy_top_level_widgets()
+    KEYMAP.set_keys({})  # One keymap for the application: the defaults again.
+
+
+@pytest.fixture(autouse=True)
+def no_error_in_a_slot(
+    clean_up_widgets: None, monkeypatch: pytest.MonkeyPatch
+) -> Iterator[None]:
+    """PySide6 only prints an exception raised in a slot or an event handler:
+    the test would pass. Here it fails."""
+    errors: list[BaseException] = []
+
+    def record(
+        kind: type[BaseException], error: BaseException, trace: TracebackType | None
+    ) -> None:
+        errors.append(error)
+        sys.__excepthook__(kind, error, trace)
+
+    monkeypatch.setattr(sys, "excepthook", record)
+    yield
+    assert not errors, f"raised in a slot: {errors!r}"
 
 
 @pytest.fixture

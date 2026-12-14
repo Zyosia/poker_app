@@ -179,9 +179,16 @@ def test_a_table_replays_its_last_hand(
     screen.replay_button.click()
     replayer = table.replayer_window
     assert isinstance(replayer, ReplayerWindow) and replayer.isVisible()
+    assert replayer in window.replayer_ground.replays, "not among the tables"
+    assert window.playground.frame_of(replayer) is None
     shown = replayer.replayer.replay
     assert shown is not None and shown.record.number == 1
     assert screen.game is game  # The table goes on.
 
+    screen.replay_button.click()
+    assert table.replayer_window is replayer, "the table's own frame again"
+    assert len(window.replayer_ground.replays) == 1
+
     table.close()
     assert table.replayer_window is None
+    assert replayer.owner is None, "kept open to study, the table's no more"

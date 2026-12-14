@@ -86,6 +86,10 @@ The goal of this project is to progressively build a reliable and extensible pok
 
 - [V3.4.2 — Equity Calculator, Equity & Math Guide](#v342--equity-calculator-equity--math-guide)
 
+- [V3.4.3 — Replayer Stats Mode, Session Statistics](#v343--replayer-stats-mode-session-statistics)
+
+- [V3.4.4 — Settings in Pages, Keyboard Shortcuts, Replayer Window](#v344--settings-in-pages-keyboard-shortcuts-replayer-window)
+
 - [Later / Maybe](#later--maybe)
 
 - [Development Principles](#development-principles)
@@ -623,6 +627,7 @@ backend/
 │   ├── equity.py          Run-out equity (V1.0.1), equity calculator (V1.1),
 │   │                      weights and equity by hand (V3.4.2)
 │   ├── equity_math.py     Outs, rule of 2 and 4, pot odds, EV, alpha, MDF (V3.4.2)
+│   ├── replay_stats.py    The replayer's Stats mode: equity, pot odds (V3.4.3)
 │   ├── ranges.py          Starting hands, range notation, preset ranges (V1.1.1),
 │   │                      weighted ranges "AQs:0.5" (V3.4.2)
 │   ├── game_modes.py      Cash game, tournament, Spin & Go
@@ -669,6 +674,7 @@ backend/
     ├── tournament_runner.py  Tournament and Spin & Go runs (V1.0)
     ├── tournament_stats.py   Finishes, ITM and ROI statistics
     ├── my_stats.py        The human's stats from saved sessions (V1.1)
+    ├── session_stats.py   Stats of a selection of sessions, all-in luck (V3.4.3)
     └── cli.py             python -m backend.simulation …
 
 frontend/
@@ -682,6 +688,7 @@ frontend/
 ├── guide_model.py         Its pages: sections, sub-sections, terms (V3.4.2)
 ├── guide_math.py          The Guide's "Equity & math" pages (V3.4.2)
 ├── guide_terms.py         The Guide's poker terms: basics, statistics, strategy
+├── keybindings.py         Every keyboard shortcut, the user's keys (V3.4.4)
 ├── sounds.py              Sound effects and the player (V1.2)
 ├── sound_synthesis.py     Makes the sound files (python -m frontend.sound_synthesis)
 ├── assets/sounds/         The sound effects (WAV)
@@ -690,9 +697,10 @@ frontend/
 │   ├── main_window.py     The lobby: menu, tools, Bot Arena, settings, tables
 │   ├── game_window.py     One game at a table of its own (V1.3)
 │   ├── playground.py      The window holding every table (V3.3)
-│   ├── settings_dialog.py The settings window (V1.2)
+│   ├── settings_dialog.py The settings window, in pages (V1.2, V3.4.4)
 │   ├── guide_window.py    The Guide: a tree of pages, term cards (V2.0, V3.4.2)
-│   ├── replayer_window.py The replayer beside a table (V2.1)
+│   ├── replayer_ground.py The window holding every replay (V3.4.4)
+│   ├── replayer_window.py One replay, in a frame of it (V2.1, V3.4.4)
 │   ├── tournament_lobby.py, bot_manager_dialog.py  Lobby and bots (V3.1)
 │   ├── table_spectator_window.py  Watch another table (V3.1.1)
 │   ├── spin_quick_screen.py  Spin & Go in one click (V3.2)
@@ -704,8 +712,9 @@ frontend/
 │   │   arena_results_screen.py, arena_watch_screen.py  Bot Arena
 │   ├── trainer_setup_screen.py, trainer_quiz_screen.py,
 │   │   trainer_stats_screen.py, range_library_screen.py  Trainer (V3.4.1)
-│   └── tools_screen.py, replayer_screen.py, equity_screen.py,
-│       my_stats_screen.py, session_browser_screen.py   Tools (V1.1)
+│   ├── tools_screen.py, replayer_screen.py, equity_screen.py,
+│   │   my_stats_screen.py, session_browser_screen.py   Tools (V1.1)
+│   └── replay_stats_panel.py, session_stats_panel.py  Their stats (V3.4.3)
 └── components/            Card, seat, table, action panel, line and bar charts,
                            clock choice, buy-in and bankroll line, card picker,
                            range grid, bankroll bar, settings button, bot
@@ -3504,6 +3513,263 @@ gains an *Equity & math* section and a poker glossary in three pages.
 
 ---
 
+# V3.4.3 — Replayer Stats Mode, Session Statistics
+
+**V3.4.3** turns the replayer and the session browser into study tools: the
+replayer shows each player's **equity** at every step, and the session
+browser adds up the **statistics** of any selection of sessions.
+
+## Features
+
+### ▶ Hand replayer (the Tools screen and the replayer beside a table)
+
+- **Stats mode** (*Stats* check box, or **S**; remembered):
+  - each player's **equity** (chance of winning the pot with the cards they
+    really held) on the table under their stack, at every step;
+  - a **statistics panel** under the history: an equity bar per player
+    still in the hand, with their made hand (*"Alex · pair"*), and how it
+    was counted (*"Exact: every one of the 990 possible boards"*, or an
+    estimate with its margin);
+  - **the math of each decision**: facing a bet, *"200 to call for a pot of
+    650 after the call: needs 30.8%, has 41% → a call wins 67 on
+    average"*, and the decision just played judged against it (*"Alex
+    folded with 31%, needing 25%: calling was worth +12 on average"*);
+  - **equity by street**: each player's equity when the flop, turn and
+    river came (— once folded).
+- A hand nobody saw (imported histories) counts as a random hand.
+- **Timeline slider** to drag to any step, and a **list of the session's
+  hands** (*"#12  A♠ K♦  +120"*) to jump to any hand.
+- Smooth: the step shown is counted at once (about 10 to 60 ms), the rest
+  of the hand in the background, one situation per frame, and each
+  situation only once (equity changes only when a card comes or a player
+  folds).
+
+### ☰ Session browser
+
+- **Several sessions at once**: Ctrl+click, Shift+click, Ctrl+A or *Select
+  all*. Their hands, graph and statistics add up (in big blinds: chips of
+  different games do not add up).
+- **Statistics** tab (Ctrl+Tab since V3.4.4): tiles (hands, net, win rate in bb/100, hands
+  won, all-in luck), the results (95% range of the win rate, at showdown and
+  without, biggest win and loss, all-ins, tournaments and Spin & Go), your
+  tendencies (VPIP, PFR, 3-bet, aggression, WTSD, W$SD, c-bet…) and your
+  results by position.
+- **All-in expectation**: each all-in before the river also counts at its
+  expected value: every pot you could win × your equity against the players
+  who could win it too, less what you put in. The graph draws it beside the
+  real line; the gap is the luck of the cards.
+- **Hand filters**: all hands, hands you played, won, lost, showdowns,
+  all-ins. Results in green and red; Enter replays the hand selected.
+- **Counted once, in the background**: each session is counted a few hands
+  at a time (30 ms between two frames) and kept, so changing the selection
+  afterwards is instant.
+
+### ? The Guide
+
+- *How the calculator works* explains the replayer's Stats mode and the
+  all-in expectation; the Tools page mentions both.
+
+## Where the numbers come from
+
+- Equity comes from the equity calculator: from the flop, every board is
+  counted when every hand is known; before it, a seeded estimate (8,000
+  hand evaluations: ±1.5% heads-up, ±2.2% six-handed, measured).
+- The equity a call needs is call ÷ (pot after the call), counting only the
+  chips the caller can win (what goes beyond their stack is a side pot).
+- The all-in expectation shares out every pot exactly: over the players at
+  showdown, the expectations add up to the chips in the pot (tested on
+  every all-in of the test sessions). A pre-flop all-in is estimated with
+  4,000 hand evaluations (about ±2.2% heads-up, errors averaging out over
+  many all-ins): 40 sessions and 1,600 hands count in under 4 seconds, in
+  the background.
+
+## Application changes
+
+- `backend/application/replay_stats.py` (new): `replay_facts` (`StepFacts`),
+  `Decision`, `ReplayEquity` (`EquityView`), `street_starts`, `made_hand`.
+- `backend/simulation/session_stats.py` (new): `SessionStats`,
+  `SessionCounter`, `session_stats`, `combine`, `all_in_expectation`.
+- `my_stats.session_tendencies` and `add_finish` are public.
+- `ReplayerScreen`: `stats_check`, `stats_panel` (`ReplayStatsPanel`),
+  `step_slider`, `hand_combo`, `stats_mode_changed`; the
+  `replayer_stats` setting.
+- `SessionBrowserScreen`: several sessions (`selected_sessions`,
+  `select_sessions`), `tabs`, `stats_panel` (`SessionStatsPanel`),
+  `hand_filter_combo`, counting on a timer (`finish_counting`).
+- `LineChart` values can be decimals (big blinds).
+
+## Objectives
+
+- [x] The replayer's Stats mode: equity at every step
+- [x] The math of each decision in the replayer
+- [x] Statistics of one or several sessions, counted live and kept
+- [x] All-in expectation (luck) in the statistics and the graph
+- [x] Replayer and session browser easier to use (slider, hand list,
+      filters, tabs)
+
+## Tests
+
+```text
+2066 passed
+```
+
+[↑ Back to table of contents](#table-of-contents)
+
+---
+
+# V3.4.4 — Settings in Pages, Keyboard Shortcuts, Replayer Window
+
+**V3.4.4** reorganises the settings in pages, makes every keyboard shortcut
+visible and changeable, lets you choose between speed and accuracy for the
+equity estimates, opens every replay in a window of its own, and deletes
+several sessions at once.
+
+## Features
+
+### ⚙ Settings in pages
+
+The settings window lists its pages on the left, as the guide does:
+
+- **Gameplay**: the bots' cards, the table speed, the play styles, the next
+  hand dealt on its own, the table waiting for you brought to the front,
+  the bankroll hints, and (new) **ask before folding a hand that could
+  check for free** (off by default).
+- **Audio & display**: sound effects, volume, the sound when it is your
+  turn; the four-colour deck, amounts in big blinds, the hand history.
+- **Statistics** (new):
+  - **equity accuracy**: *Fast* (the numbers at once) or *Precise* (five
+    times as many random boards, about twice as precise, refined in the
+    background);
+  - open the replayer in Stats mode;
+  - (new) show each player's chance of winning after an all-in at the tables
+    (on by default).
+- **Controls** (new): every keyboard shortcut, by where it works (General,
+  Tables, Replayer, Session browser, Trainer, Equity calculator).
+  - To change a shortcut, click it and press the new keys.
+  - ✕ turns a shortcut off; ↺ gives it back its default keys; *Restore the
+    default keys* resets them all.
+  - Keys already taken where the shortcut works are refused, with what they
+    are used for.
+  - A change works at once in every window open, the tooltips included.
+- **Profile & data**: your name, the folder your data is kept in (*Open the
+  data folder*, to back it up), and *Delete all data…*.
+- *Restore defaults* resets every page (the keys included) except your name.
+
+### ⌨ Keyboard
+
+| Where | Default keys |
+|---|---|
+| Everywhere | **Ctrl+G** opens the guide (new), Ctrl+, the settings, Ctrl+T tiles the tables or the replays |
+| At the table in front (new) | **F** fold, **C** check or call, **R** bet or raise the amount chosen, **P** pause, **H** replay the last hand |
+| In the replay in front | Home, ←, Space, →, End, PgUp, PgDown, **S** Stats, **A** show all cards (new), **B** amounts in BB (new) |
+| Session browser | **Ctrl+Tab** Hands or Statistics, **Del** delete the selected sessions (new) |
+| Trainer | F, C, L, R, A, then 1 to 4 for a size; Space (or Enter) for the next question |
+| Equity calculator | Ctrl+Return (Ctrl+Enter and F5 work too) |
+
+- The keys of a table only act on the table in front (the one with the
+  focus), and the keys of a replay only on the replay in front: tables and
+  replays never take each other's keys.
+- Fixed: the session browser's Ctrl+T (V3.4.3) clashed with the lobby's
+  Ctrl+T (tile the tables), so neither worked there; switching tabs is now
+  Ctrl+Tab.
+
+### ▶ The replayer window
+
+- Every replay opens in the **replayer window**, a window of its own beside
+  the playground: a replay is never mixed with the tables you play.
+- Each hand replayed opens in a **frame of its own**, so several hands are
+  studied side by side. This applies to the Tools, the session browser's
+  *Replay hand* and a table's *Replay*.
+- A hand already open comes to the front instead of opening twice; a table
+  reuses its own frame for its next replays (the frame stays open when the
+  table closes).
+- Frames move, resize, fill the window (double-click) and tile (**Ctrl+T**)
+  as the tables do.
+- The Stats mode and the amounts in big blinds follow the settings in every
+  replay.
+- The lobby stays where it was: replaying a hand from the session browser
+  no longer leaves the browser.
+
+### ≈ Accuracy or speed
+
+- With **Precise**, the replayer shows a first estimate at once, then
+  refines it in steps of at most about 20 ms; the margin shown shrinks as it
+  goes.
+- The session statistics count each all-in a step at a time (1,000 hand
+  evaluations, about 20 ms), whatever the accuracy. The longest pause while
+  counting fell from 86 ms (V3.4.3) to about 10 ms (Fast), about 20 ms
+  (Precise).
+- Changing the accuracy counts the sessions shown again, and refines the
+  replays open.
+
+### ☰ Session browser
+
+- **Several sessions deleted at once**: select them, then *Delete N
+  sessions* (or **Del**). One confirmation lists them (the first six by
+  name).
+- A session still being played, or a file outside the session folder, is
+  kept; the button says how many of the selection cannot be deleted.
+
+### ? The Guide
+
+- *At the table* explains the pages of the settings, the keys and Ctrl+G.
+- The Tools page explains the replayer window.
+- *How the calculator works* gives the margins of both accuracies.
+
+## Where the numbers come from
+
+Measured with the equity calculator (seeded estimates, 95% margins):
+
+| | Fast | Precise |
+|---|---|---|
+| Replayer, heads-up before the flop | ±1.5% (4,000 boards) | ±0.7% (20,000 boards) |
+| Replayer, six-handed before the flop | ±2.2% (1,333 boards) | ±1.0% (6,666 boards) |
+| Session statistics, one heads-up all-in | ±2.2% (2,000 boards) | ±1.0% (10,000 boards) |
+| 20 sessions, 538 hands, counted | 0.8 s | 3.9 s |
+| Longest pause while counting | about 10 ms | about 20 ms |
+
+Once the flop is dealt with every hand known, every board is counted
+(exact) at both accuracies. A replay shows its first estimate in about
+50 ms either way.
+
+## Application changes
+
+- `frontend/keybindings.py` (new): `ACTIONS` (`KeyAction`), `KEYMAP`
+  (`Keymap`: `shortcut`, `tooltip`, `matches`, `set_keys`), `conflicts`,
+  `overrides`.
+- `frontend/ui/replayer_ground.py` (new): `ReplayerGround` (`open_replay`,
+  `apply`, `tile`), `grid_rects`.
+- `ReplayerWindow`: a frame of the ground, titled after its hand (`owner`,
+  `shows`).
+- `PlaygroundWindow`: a title, an empty hint and a noun of its own.
+- `SettingsDialog`: pages (`show_page`); the Controls page (`set_key`,
+  `restore_default_keys`), the data folder (`open_folder_requested`).
+- `UserSettings`: `equity_accuracy` (`EquityAccuracy`), `runout_equity`,
+  `confirm_free_fold`, `keybindings` (only the keys changed).
+- `ReplayEquity`: `refine`, `done`, `set_evaluations`.
+- `SessionCounter.step`, `AllInJob`: counting in steps.
+- `MainWindow`: the lobby's replayer screen is gone; `replayer_ground`,
+  `replay_hand` opens a frame there.
+
+## Objectives
+
+- [x] Settings sorted in pages, with a left panel like the guide's
+- [x] Every keyboard shortcut shown and changeable; Ctrl+G opens the guide
+- [x] Statistics settings: accuracy or speed, Stats mode, all-in chances
+- [x] Several sessions deleted at once
+- [x] Every replay in a window of its own, several hands side by side,
+      never among the tables
+
+## Tests
+
+```text
+2107 passed
+```
+
+[↑ Back to table of contents](#table-of-contents)
+
+---
+
 # Later / Maybe
 
 - [ ] Watch mode for Bot Arena tournament runs: moved from V1.0, a tournament
@@ -3589,7 +3855,7 @@ The engine core now has substantial test coverage, and the main rules for bettin
 
 **Alpha 1.1** continues this stabilization with integration and stress tests covering complete hands and sessions.
 
-The suite now contains **2033 passing tests** (`uv run pytest`), covering the equity calculator's weighted ranges and math, the Trainer, the simulation and the Bot Arena on top of betting rules, all-ins, re-raises, side pots, splits, showdown, eliminations, dealer rotation, chip conservation, and several complete-hand scenarios executed 100 times.
+The suite now contains **2107 passing tests** (`uv run pytest`), covering the settings pages and keyboard shortcuts, the replayer window, the replayer's Stats mode and the session statistics, the equity calculator's weighted ranges and math, the Trainer, the simulation and the Bot Arena on top of betting rules, all-ins, re-raises, side pots, splits, showdown, eliminations, dealer rotation, chip conservation, and several complete-hand scenarios executed 100 times.
 
 The engine core now has sufficient coverage to move to the next stage: improving the engine architecture and introducing player abstraction before implementing simulation.
 

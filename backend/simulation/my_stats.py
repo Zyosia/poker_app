@@ -198,7 +198,7 @@ def compute_my_stats(
         stats.sessions += 1
         stats.hands += len(hands)
         stats.replayable_hands += sum(hand.replayable for hand in hands)
-        stats.tendencies.merge(_tendencies(session, hands))
+        stats.tendencies.merge(session_tendencies(session, hands))
 
         if session.mode == GameMode.CASH:
             _add_cash_results(stats, session.human, hands)
@@ -206,12 +206,12 @@ def compute_my_stats(
             results = (
                 stats.spins if session.mode == GameMode.SPIN else stats.tournaments
             )
-            _add_finish(results, session)
+            add_finish(results, session)
 
     return stats
 
 
-def _tendencies(session: SessionRecord, hands: list[HandRecord]) -> PlayerStats:
+def session_tendencies(session: SessionRecord, hands: list[HandRecord]) -> PlayerStats:
     names = {name for hand in hands for name in hand.players} | {session.human}
     players = {
         name: PlayerStats(name=YOU if name == session.human else name, bot="")
@@ -240,7 +240,7 @@ def _add_cash_results(stats: MyStats, human: str, hands: list[HandRecord]) -> No
             )
 
 
-def _add_finish(results: TournamentResults, session: SessionRecord) -> None:
+def add_finish(results: TournamentResults, session: SessionRecord) -> None:
     finish = session.finish
 
     if finish is None:

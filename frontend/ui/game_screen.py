@@ -58,6 +58,7 @@ from frontend.formatting import (
     format_chips,
 )
 from frontend.guide import BOT_GUIDES
+from frontend.keybindings import KEYMAP
 from frontend.pacing import DEFAULT_TABLE_SPEED, TABLE_SPEEDS, table_speed
 from frontend.runout import (
     RunoutEquity,
@@ -298,6 +299,9 @@ class GameScreen(QWidget):
         self._logged_street_count = 0
         self._reveal_logged = False
         self._runout_equity = RunoutEquity()
+        self.runout_equity_shown = True
+        """Each player's chance of winning once the cards are turned face up
+        after an all-in (the setting, V3.4.4)."""
         self.action_clock: ActionClock | None = None
         self.clock_time_source: TimeSource = time.monotonic
         """Where the action clock reads the time (a fake one in tests)."""
@@ -328,7 +332,9 @@ class GameScreen(QWidget):
 
         self.pause_button = QPushButton("Pause")
         self.pause_button.setObjectName("small")
-        self.pause_button.setToolTip("Freezes the clocks and the table.")
+        KEYMAP.tooltip(
+            self.pause_button, "table.pause", "Freezes the clocks and the table"
+        )
         self.pause_button.clicked.connect(self.toggle_pause)
 
         self.speed_combo = QComboBox()
@@ -360,12 +366,16 @@ class GameScreen(QWidget):
         )
         self.tile_button = QPushButton("Tile")
         self.tile_button.setObjectName("small")
-        self.tile_button.setToolTip("Arrange every open table side by side (Ctrl+T).")
+        KEYMAP.tooltip(
+            self.tile_button, "tile", "Arrange every open table side by side"
+        )
         self.tile_button.clicked.connect(self.tile_requested)
         self.replay_button = QPushButton("Replay")
         self.replay_button.setObjectName("small")
-        self.replay_button.setToolTip(
-            "Replay the last hand in a window of its own; the table goes on."
+        KEYMAP.tooltip(
+            self.replay_button,
+            "table.replay",
+            "Replay the last hand in the replayer window; the table goes on",
         )
         self.replay_button.setEnabled(False)
         self.replay_button.clicked.connect(self.replay_requested)
@@ -846,6 +856,12 @@ class GameScreen(QWidget):
         self._next_hand_due = False
         self._start_next_hand()
 
+    def set_runout_equity(self, shown: bool) -> None:
+        """Show the chances of winning after an all-in, or not."""
+        if shown != self.runout_equity_shown:
+            self.runout_equity_shown = shown
+            self._refresh_amounts()
+
     def set_bot_cards(self, bot_cards: BotCards) -> None:
         """Show the bots' cards at showdown, at the end of the hand or always."""
         self.bot_cards = bot_cards
@@ -857,7 +873,9 @@ class GameScreen(QWidget):
                 hand,
                 self._human_name,
                 in_big_blinds=self.show_in_big_blinds,
-                equities=self._runout_equity.texts(hand),
+                equities=(
+                    self._runout_equity.texts(hand) if self.runout_equity_shown else {}
+                ),
                 bot_cards=self.bot_cards,
                 styles=self.table_styles(),
             )

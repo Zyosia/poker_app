@@ -8,6 +8,10 @@ with it (and back). Clicking a table brings it to the front.
 
 The playground only arranges the frames; the lobby (``MainWindow``) owns
 the games, and decides which table comes to the front and when.
+
+V3.4.4: the replayer ground (``ReplayerGround``) is a playground of its own
+for the replays, never mixed with the tables: ``noun`` names what its
+frames hold in their tooltips, ``empty_hint`` what it shows without any.
 """
 
 from collections.abc import Callable
@@ -16,7 +20,6 @@ from PySide6.QtCore import QEvent, QObject, QPoint, QRect, QSize, Qt, Signal
 from PySide6.QtGui import (
     QCloseEvent,
     QColor,
-    QKeySequence,
     QMouseEvent,
     QPainter,
     QPaintEvent,
@@ -35,6 +38,7 @@ from PySide6.QtWidgets import (
 )
 
 from frontend import theme
+from frontend.keybindings import KEYMAP
 
 TITLE_BAR_HEIGHT = 30
 """The frame's title bar, part of the frame's size."""
@@ -74,10 +78,10 @@ class TitleBar(QWidget):
         self.title_label.setObjectName("playgroundTitle")
         self.maximize_button = QPushButton("▢")
         self.maximize_button.setObjectName("playgroundButton")
-        self.maximize_button.setToolTip("Fill the playground (double-click the bar)")
+        self.maximize_button.setToolTip("Fill the window (double-click the bar)")
         self.close_button = QPushButton("✕")
         self.close_button.setObjectName("playgroundClose")
-        self.close_button.setToolTip("Close this table")
+        self.close_button.setToolTip(f"Close this {frame.playground.noun}")
 
         for button in (self.maximize_button, self.close_button):
             button.setFixedSize(TITLE_BAR_HEIGHT - 6, TITLE_BAR_HEIGHT - 6)
@@ -136,7 +140,7 @@ class SizeGrip(QWidget):
         self.frame = frame
         self.setFixedSize(GRIP_SIZE, GRIP_SIZE)
         self.setCursor(Qt.CursorShape.SizeFDiagCursor)
-        self.setToolTip("Drag to resize the table")
+        self.setToolTip(f"Drag to resize the {frame.playground.noun}")
         self._start: tuple[QPoint, QSize] | None = None
 
     def mousePressEvent(self, event: QMouseEvent) -> None:
@@ -179,7 +183,7 @@ class TableFrame(QFrame):
     def __init__(self, window: QWidget, playground: "PlaygroundWindow") -> None:
         super().__init__(playground.area)
         self.window_widget = window
-        self.playground = playground
+        self.playground: PlaygroundWindow = playground
         self.setObjectName("playgroundFrame")
         self._normal_geometry: QRect | None = None
         """Where the frame was before it filled the playground."""
@@ -305,10 +309,11 @@ class PlaygroundArea(QWidget):
 
     resized = Signal()
 
-    def __init__(self, parent: QWidget | None = None) -> None:
+    def __init__(self, empty_hint: str, parent: QWidget | None = None) -> None:
         super().__init__(parent)
         self.setObjectName("playgroundArea")
         self.setAttribute(Qt.WidgetAttribute.WA_StyledBackground)
+        self.empty_hint = empty_hint
 
     def resizeEvent(self, event: QResizeEvent) -> None:
         super().resizeEvent(event)
@@ -324,7 +329,7 @@ class PlaygroundArea(QWidget):
 
         painter = QPainter(self)
         painter.setPen(theme.MUTED_TEXT)
-        painter.drawText(self.rect(), Qt.AlignmentFlag.AlignCenter, EMPTY_HINT)
+        painter.drawText(self.rect(), Qt.AlignmentFlag.AlignCenter, self.empty_hint)
 
 
 class PlaygroundWindow(QMainWindow):
@@ -333,11 +338,19 @@ class PlaygroundWindow(QMainWindow):
     active_table_changed = Signal(object)
     """The window of the table now in front (None: no table)."""
 
-    def __init__(self, parent: QWidget | None = None) -> None:
+    def __init__(
+        self,
+        parent: QWidget | None = None,
+        title: str = PLAYGROUND_TITLE,
+        empty_hint: str = EMPTY_HINT,
+        noun: str = "table",
+    ) -> None:
         super().__init__(parent)
-        self.setWindowTitle(PLAYGROUND_TITLE)
+        self.setWindowTitle(title)
         self.setMinimumSize(640, 420)
-        self.area = PlaygroundArea()
+        self.noun = noun
+        """What a frame holds, in its tooltips ("table", "replay")."""
+        self.area = PlaygroundArea(empty_hint)
         self.setCentralWidget(self.area)
         self.area.resized.connect(self._fit_frames)
         self.frames: list[TableFrame] = []
@@ -354,9 +367,10 @@ class PlaygroundWindow(QMainWindow):
         if app is not None:
             app.installEventFilter(self)
 
-    def set_tile_shortcut(self, key: str, slot: Callable[[], None]) -> None:
-        """One shortcut for the whole playground (one per table would clash)."""
-        self.tile_shortcut = QShortcut(QKeySequence(key), self, slot)
+    def set_tile_shortcut(self, slot: Callable[[], None]) -> None:
+        """One shortcut for the whole playground (one per table would clash),
+        on the user's keys."""
+        self.tile_shortcut = KEYMAP.shortcut(self, "tile", slot)
 
     # --- The frames ------------------------------------------------------------------
 

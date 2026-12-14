@@ -2,17 +2,15 @@
 
 Opening a screen pushes it on the navigation stack; Back pops it, so Back
 always returns to the previous screen. The ⚙ button at the top left (or
-Ctrl+,) asks for the settings, which open in their own small window.
+Ctrl+, by default) asks for the settings, which open in their own small window.
 """
 
 from PySide6.QtCore import Signal
-from PySide6.QtGui import QKeySequence, QShortcut
 from PySide6.QtWidgets import QMainWindow, QSizePolicy, QStackedWidget, QWidget
 
 from frontend import theme
 from frontend.components.settings_button import SettingsButton
-
-SETTINGS_SHORTCUT = "Ctrl+,"
+from frontend.keybindings import KEYMAP
 
 
 class NavigationWindow(QMainWindow):
@@ -29,7 +27,7 @@ class NavigationWindow(QMainWindow):
 
         # Above every screen; the tables leave room for it in their top bar.
         self.settings_button = SettingsButton(self)
-        self.settings_button.setToolTip(f"Settings ({SETTINGS_SHORTCUT})")
+        KEYMAP.tooltip(self.settings_button, "settings", "Settings")
         self.settings_button.setFixedSize(
             theme.SETTINGS_BUTTON_SIZE, theme.SETTINGS_BUTTON_SIZE
         )
@@ -37,8 +35,8 @@ class NavigationWindow(QMainWindow):
             theme.SETTINGS_BUTTON_MARGIN, theme.SETTINGS_BUTTON_MARGIN
         )
         self.settings_button.clicked.connect(self.settings_requested)
-        self.settings_shortcut = QShortcut(
-            QKeySequence(SETTINGS_SHORTCUT), self, self.settings_requested.emit
+        self.settings_shortcut = KEYMAP.shortcut(
+            self, "settings", self.settings_requested.emit
         )
 
     def add_screens(self, *screens: QWidget) -> None:

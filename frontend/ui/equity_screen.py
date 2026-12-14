@@ -60,9 +60,12 @@ from backend.poker_engine.constants import MAX_TABLE_SEATS, Card
 from frontend.components.card_picker import CardPicker, CardSlot
 from frontend.components.range_grid import RangeGrid
 from frontend.formatting import format_cards, parse_cards
+from frontend.keybindings import KEYMAP, normalized
 from frontend.ui.range_library_screen import RangePickerDialog
 
 SLOT_SIZE = QSize(40, 56)
+FIXED_CALCULATE_KEYS = ("Ctrl+Enter", "F5")
+"""Always calculate too, besides the user's key (unless it is one of them)."""
 MIN_HANDS = 2
 DEFAULT_HANDS = 2
 BOARD_CARDS = 5
@@ -263,7 +266,7 @@ class EquityScreen(QWidget):
         self.live_check.toggled.connect(self._on_live_toggled)
         self.calculate_button = QPushButton("Calculate")
         self.calculate_button.setObjectName("primary")
-        self.calculate_button.setToolTip("Calculate (Ctrl+Enter)")
+        KEYMAP.tooltip(self.calculate_button, "equity.calculate", "Calculate")
         self.calculate_button.clicked.connect(self.calculate)
         self.stop_button = QPushButton("Stop")
         self.stop_button.clicked.connect(self.stop)
@@ -278,8 +281,13 @@ class EquityScreen(QWidget):
         self.error_label.setObjectName("errorText")
         self.error_label.setWordWrap(True)
 
-        for keys in ("Ctrl+Return", "Ctrl+Enter", "F5"):
+        KEYMAP.shortcut(self, "equity.calculate", self.calculate)
+        self._fixed_shortcuts = [
             QShortcut(QKeySequence(keys), self, self.calculate)
+            for keys in FIXED_CALCULATE_KEYS
+        ]
+        self._enable_fixed_shortcuts()
+        KEYMAP.changed.connect(self._enable_fixed_shortcuts)
 
         self.picker = CardPicker()
         self.picker.card_chosen.connect(self._on_card_chosen)
@@ -815,6 +823,13 @@ class EquityScreen(QWidget):
     @property
     def is_running(self) -> bool:
         return self._timer.isActive()
+
+    def _enable_fixed_shortcuts(self) -> None:
+        """A fixed key given to Calculate by the user too would clash."""
+        chosen = KEYMAP.key("equity.calculate")
+
+        for shortcut in self._fixed_shortcuts:
+            shortcut.setEnabled(normalized(shortcut.key().toString()) != chosen)
 
     def calculate(self, quiet: bool = False) -> None:
         """Start counting. ``quiet`` (live results): an incomplete input is

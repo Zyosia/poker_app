@@ -136,6 +136,25 @@ def test_complete_tournaments_conserve_chips_and_pay_the_pool(
     assert result.level == TURBO.level(result.level_index)
 
 
+@pytest.mark.parametrize("seed", [0, 2, 3])
+def test_the_average_stack_counts_the_bets_of_the_hand(seed: int) -> None:
+    """With everyone all-in no stack is left: it divided by zero."""
+    tournament = bot_tournament(seed, players=3)
+    everyone_all_in = False
+
+    while not tournament.is_finished:
+        before = tournament.average_stack()
+        tournament.start_hand()
+
+        while tournament.is_hand_in_progress:
+            assert tournament.average_stack() == before
+            everyone_all_in |= all(p.stack == 0 for p in tournament.players)
+            tournament.step()
+
+    assert everyone_all_in
+    assert tournament.average_stack() == 3 * 1500
+
+
 def test_the_same_seed_gives_the_same_tournament() -> None:
     first = bot_tournament(11).play_to_end()
     again = bot_tournament(11).play_to_end()

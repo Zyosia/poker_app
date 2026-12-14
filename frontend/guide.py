@@ -313,7 +313,12 @@ SECTIONS: tuple[Section, ...] = (
             Topic(
                 "◈ Tools",
                 (
-                    "<b>Hand Replayer</b>: replay any saved hand step by step. "
+                    "<b>Hand Replayer</b>: replay any saved hand step by step, in "
+                    "the <b>replayer window</b>, apart from your tables: each "
+                    "hand opens in a frame of its own, so several are studied "
+                    "side by side (Ctrl+T tiles them). Its <b>Stats</b> mode (S) "
+                    "shows each player's equity at every step and the pot odds of "
+                    "every decision. "
                     "<b>Equity Calculator</b>: the chances of hands or ranges on any "
                     "board, weighted ranges included; <b>Range library…</b> takes "
                     "a range from the Trainer's charts, the heat map shows each "
@@ -321,7 +326,10 @@ SECTIONS: tuple[Section, ...] = (
                     "tabs explain the numbers (see <i>Equity & math</i>). "
                     "<b>My Stats</b>: your own VPIP, PFR, aggression and "
                     "results. <b>Sessions</b>: every saved game, its chip graph and "
-                    "its hands; a session can be deleted there. PokerStars and "
+                    "its hands; select several (Ctrl+click) and their statistics "
+                    "add up, all-in luck included. Sessions can be deleted there, "
+                    "several at once (Delete). "
+                    "PokerStars and "
                     "Winamax hand histories can be imported: they stay in the "
                     "list.",
                 ),
@@ -337,7 +345,11 @@ SECTIONS: tuple[Section, ...] = (
                 "Acting",
                 (
                     "Only the legal actions are enabled. Size a bet or raise with "
-                    "the slider, the box or the presets (Min, 1/2 Pot, Pot, Max).",
+                    "the slider, the box or the presets (Min, 1/2 Pot, Pot, Max). "
+                    "From the keyboard: <b>F</b> folds, <b>C</b> checks or calls, "
+                    "<b>R</b> bets or raises the amount chosen, at the table in "
+                    "front. The settings can ask before you fold a hand that "
+                    "could check for free.",
                     "The <b>action clock</b> gives you a time to act, then a time "
                     "bank; when both run out you check if you can, or fold. "
                     "<b>Pause</b> stops the clock and the bots.",
@@ -352,11 +364,13 @@ SECTIONS: tuple[Section, ...] = (
                     "style means and how to beat it. Leave it off to guess the "
                     "styles from how they play. Once an "
                     "all-in is called, the cards are turned face up with each "
-                    "player's chance of winning.",
+                    "player's chance of winning (unless turned off in the "
+                    "settings).",
                     "The <b>hand history</b> on the right shows every hand with its "
                     "cards and coloured actions; the <b>History</b> button hides or "
-                    "shows it. <b>Replay</b> opens the last hand in a replayer "
-                    "window while the table goes on.",
+                    "shows it. <b>Replay</b> (H) opens the last hand in the "
+                    "replayer window while the table goes on; the table's next "
+                    "replays use the same frame.",
                 ),
             ),
             Topic(
@@ -384,10 +398,18 @@ SECTIONS: tuple[Section, ...] = (
                 "Settings and bankroll",
                 (
                     "The <b>⚙</b> button (Ctrl+,) opens the settings from any "
-                    "window: your name, sounds, the bots' cards at showdown, the "
-                    "table speed. The bankroll screen shows your balance, a graph "
-                    "and every buy-in and prize. <b>Delete all data…</b> in the "
-                    "settings starts again from zero, after a confirmation.",
+                    "window, in pages: <b>Gameplay</b> (the bots' cards, the "
+                    "table speed...), <b>Audio & display</b>, <b>Statistics</b> "
+                    "(the accuracy of the equity estimates: Fast, or Precise and "
+                    "refined as you watch), <b>Controls</b> and <b>Profile & "
+                    "data</b> (your name, the folder your data is kept in, and "
+                    "<b>Delete all data…</b>, after a confirmation). The bankroll "
+                    "screen shows your balance, a graph and every buy-in and "
+                    "prize.",
+                    "<b>Controls</b> lists every keyboard shortcut and lets you "
+                    "change it: click it, press the new keys. Two shortcuts "
+                    "working in the same window cannot share keys. "
+                    "<b>Ctrl+G</b> opens this guide from any window.",
                 ),
             ),
         ),
