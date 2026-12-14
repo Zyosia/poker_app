@@ -78,6 +78,8 @@ L'objectif de ce projet est de construire progressivement un moteur de poker fia
 
 * [V3.3 — Playground, explication des styles](#v33--playground-explication-des-styles)
 
+* [V3.4.1 — Entraîneur et bibliothèque de ranges](#v341--entraîneur-et-bibliothèque-de-ranges)
+
 * [Plus tard / peut-être](#plus-tard--peut-être)
 
 * [Principes de développement](#principes-de-développement)
@@ -659,7 +661,7 @@ backend/
 │   ├── ranges.py          Mains de départ, notation des ranges, préréglages (V1.1.1)
 │   ├── game_modes.py      Cash game, tournoi, Spin & Go
 │   ├── bankroll.py        Bankroll, journal, comptes de partie (V1.0.1)
-│   ├── profile.py         Fichier de profil : réglages et bankroll
+│   ├── profile.py         Fichier de profil : réglages, bankroll, entraînement
 │   ├── persistence.py     Sauvegarde et chargement des sessions (JSON, format 4)
 │   ├── hand_records.py    Sessions sauvegardées relues en enregistrements (V1.1)
 │   ├── replay.py          Une main enregistrée redistribuée pas à pas (V1.1)
@@ -678,6 +680,14 @@ backend/
 │   ├── three_handed_solver.py  Push/fold à trois par CFR Monte Carlo (V2.x)
 │   ├── push_fold_solutions.py  Leurs solutions, générées (V2.x)
 │   └── factory.py         Création d'un bot depuis son nom (nit, tag, lag…)
+├── training/              Le Trainer : tableaux, quiz, progression (V3.4.1)
+│   ├── charts.py          Chart, formats, situations, actions, notation
+│   ├── chart_data.py      Tableaux à tapis profond (cash, MTT 40 / 25 bb, Spin)
+│   ├── range_solver.py    Solveur de tapis multi-joueurs (CFR+), tapis courts
+│   ├── solved_ranges.py   Ses solutions, générées
+│   ├── library.py         RangeLibrary : chaque tableau, par format, tapis…
+│   ├── quiz.py            Réglages, questions, correction, explications
+│   └── progress.py        Réponses et quiz gardés dans le profil
 └── simulation/            Simulations de bots sans interface (Beta 1.0)
     ├── config.py          SimulationConfig, SeatSpec, StackPolicy, seeds
     ├── table.py           ArenaTable : des bots jouent étape par étape
@@ -723,13 +733,16 @@ frontend/
 │   │   tournament_results_screen.py         Tournoi et Spin & Go
 │   ├── arena_setup_screen.py, arena_progress_screen.py,
 │   │   arena_results_screen.py, arena_watch_screen.py  Bot Arena
+│   ├── trainer_setup_screen.py, trainer_quiz_screen.py,
+│   │   trainer_stats_screen.py, range_library_screen.py  Trainer (V3.4.1)
 │   └── tools_screen.py, replayer_screen.py, equity_screen.py,
 │       my_stats_screen.py, session_browser_screen.py   Outils (V1.1)
 └── components/            Carte, siège, table, panneau d'actions, graphiques,
                            choix de l'horloge, ligne buy-in et bankroll,
                            sélecteur de cartes, grille des ranges, barre de
-                           bankroll, bouton des réglages, choix des bots et
-                           historique des mains (V1.4)
+                           bankroll, bouton des réglages, choix des bots,
+                           historique des mains (V1.4) et grille des tableaux
+                           (V3.4.1)
 
 tests/                     Tests moteur, application, bots, simulation et UI
 ```
@@ -956,7 +969,7 @@ Chip integrity
 [V3.1.1](#v311--limit-holdem-tables-en-direct)) :
 
 ```text
-1939 passed
+1991 passed
 ```
 
 ### État actuel
@@ -3423,6 +3436,167 @@ La **V3.3** réunit toutes les tables dans une seule fenêtre, le
 
 ```text
 1939 passed
+```
+
+[↑ Retour au sommaire](#sommaire)
+
+---
+
+# V3.4.1 — Entraîneur et bibliothèque de ranges
+
+La **V3.4.1** est la première des mises à jour consacrées à l'apprentissage :
+un **Entraîneur** (*Trainer*) pour travailler les décisions préflop, une
+**bibliothèque de ranges** de 511 tableaux, et un écran de progression. Le
+calculateur d'équité peut prendre ses ranges dans la bibliothèque.
+
+## Fonctionnalités
+
+### ✎ Le menu Trainer
+
+* Un nouveau bouton **Trainer** au menu principal, entre Spin & Go et Outils,
+  ouvre son propre menu : **Training**, **Range Library** et **My Progress**.
+
+### ? Training : le quiz
+
+* **Avant de commencer**, choisissez ce que vous travaillez, ou partez d'un
+  préréglage (*Cash 100 bb*, *Tournament push/fold*, *Spin & Go*,
+  *Everything*) :
+  * les **formats** : cash game, tournoi (MTT), Spin & Go ;
+  * les **situations** : ouverture (premier à parler), face à une ouverture,
+    face à un 3-bet, push ou fold, face à un tapis, re-shove sur une
+    ouverture ;
+  * **vos positions** (UTG à BB) et une **plage de tapis** (2 à 100 bb) ;
+  * le **nombre de questions** (10 à 50, ou sans fin), la **difficulté**
+    (*Easy* : n'importe quelle main ; *Normal* : moitié de décisions serrées ;
+    *Hard* : uniquement les mains en bordure de range), une **horloge** (30,
+    15 ou 8 s) et s'il faut demander la **taille** de chaque relance.
+  L'écran compte les tableaux qui correspondent ; il en faut au moins un pour
+  commencer.
+* **Chaque question** vous distribue une main à une table qui montre l'action
+  jusque-là (blinds, ante, l'ouverture ou le tapis à payer, les joueurs qui
+  ont passé), avec la situation en une phrase : *« The UTG opens to 2.2 bb;
+  you are in the BB with 40 bb. »* Répondez avec les boutons ou les touches
+  **F** fold, **C** call, **L** limp, **R** raise / 3-bet / 4-bet, **A**
+  all-in. Une relance demande ensuite sa **taille** parmi quatre (touches
+  **1** à **4**).
+* **La réponse** dit juste, faux ou *mixte* (une main de bordure que les
+  solveurs jouent des deux façons : les deux réponses comptent), et
+  l'explique :
+  * le **tableau** entier avec votre main encadrée, et ses fréquences ;
+  * le **prix** d'un call : l'équité qu'il demande ;
+  * face à un tapis, l'**équité de votre main contre la range qui fait
+    tapis** (Monte Carlo) ;
+  * la bonne **taille** et pourquoi (3× en position, 4× hors position…).
+  **Open in the library** montre le tableau dans la bibliothèque. **Entrée**
+  passe à la suite.
+* Les **résultats** donnent le score, la meilleure série, le score par
+  situation et chaque main manquée ; *Train again* ou *Change the settings*.
+* Les questions viennent aussi souvent de chaque type de situation (il y a
+  bien plus de tableaux de tapis que d'ouvertures), avec une main tirée aussi
+  souvent qu'à la table, et jamais deux fois de suite la même main pour un
+  tableau.
+
+### ▦ La bibliothèque de ranges
+
+* Tous les tableaux, choisis par **format**, **table** (Spin & Go : à trois
+  ou en heads-up), **tapis** et **situation**, puis la position dans une
+  liste. La grille colore l'action de chaque main (fold, call, limp, raise,
+  all-in) ; une main mixte est coupée en deux, et les mains qu'une position
+  ne peut pas avoir dans cette situation sont estompées.
+* **Cliquer sur une main** dit comment elle se joue. Le tableau est aussi
+  écrit **en notation** (`Raise: 44+, A2s+, K9s+…`), avec ses fréquences et
+  sa source.
+
+| Format | Table | Tapis | Situations |
+|---|---|---|---|
+| Cash game | 6-max | 100 bb | ouverture, face à une ouverture (15 paires de positions), face à un 3-bet |
+| Tournoi | 8-max, ante 1 bb | 40, 25 bb | ouverture, défense de la BB (40 bb) |
+| Tournoi | 8-max, ante 1 bb | 3 à 15 bb | push ou fold, face à un tapis |
+| Tournoi | 8-max, ante 1 bb | 12, 15, 20 bb | re-shove sur une ouverture |
+| Spin & Go | à trois | 25 bb | ouverture du bouton, défense de la grosse blind |
+| Spin & Go | à trois, heads-up | 2 à 15 bb | push ou fold, face à un tapis |
+
+### ↗ My Progress
+
+* Vos réponses sont gardées dans votre profil : le **score de chaque quiz**
+  sur un graphique, et votre réussite **par situation**, **par position**,
+  **par tapis** et **par format**, les **situations les plus faibles** (au
+  moins 5 réponses) et les **mains les plus manquées**. **Reset my
+  progress** les efface, après confirmation.
+
+### 🧮 Calculateur d'équité
+
+* Sur la page de range d'un joueur, **Range library…** ouvre la
+  bibliothèque : choisissez un tableau, cochez les actions à prendre (par
+  exemple seulement les 3-bets) et s'il faut inclure les mains mixtes, puis
+  **Use this range**.
+
+## D'où viennent les tableaux
+
+* **Tapis profonds** (cash game 100 bb ; tournois 40 et 25 bb ; ouverture
+  et défense à 25 bb en Spin & Go) : écrits pour ce projet à partir de
+  tableaux de solveurs publiés et simplifiés (*« les mains de bordure sont
+  mixtes »*), puis vérifiés sur leurs fréquences habituelles. En cash game,
+  l'ouverture UTG fait environ 19 % des mains, le CO 26 %, le bouton 45 % ;
+  les tableaux face à un 3-bet ne contiennent que des mains que la position
+  ouvre.
+* **Tapis courts** (tournois de 3 à 20 bb) : **résolus par l'application**
+  (`backend/training/range_solver.py`). Le jeu : un joueur fait tapis
+  (premier à parler, ou sur une ouverture à 2 bb), chaque joueur derrière
+  paie ou passe ; le premier qui paie joue le coup, les autres passent. Son
+  équilibre est trouvé par **CFR+** (1 500 itérations, chaque situation à
+  moins de 0,0001 bb d'un équilibre) sur une table d'équité de chaque paire
+  de mains (Monte Carlo, card removal exact entre deux joueurs). Push à
+  10 bb : UTG 17 %, CO 33 %, bouton 43 %, petite blind 71 %, en accord avec
+  les tableaux Nash publiés.
+* **Spin & Go** push/fold : les solutions que jouent déjà les bots du Spin &
+  Go (solveurs V2.0 et V2.x), à trois et en heads-up, sans ante.
+* **Pas encore couvert** : le jeu après le flop, l'ICM (pression des prix
+  près de l'argent et en table finale : les tableaux à tapis court sont en
+  chip-EV, il faut y payer plus serré), les stratégies de limp, la petite
+  blind à 25 bb en tournoi.
+
+## Changements de l'application
+
+* `backend/training/` (nouveau) :
+  * `charts.py` : `Chart` et ses situations, actions, jetons misés, pot et
+    prix ; `chart_from_notation` ;
+  * `chart_data.py` : les tableaux à tapis profond ;
+  * `range_solver.py` et `solved_ranges.py` (généré par
+    `python -m backend.training.range_solver`) ;
+  * `library.py` : `RangeLibrary` et `range_library()` ;
+  * `quiz.py` : `QuizSettings`, `QuestionPicker`, `grade`, `explain`,
+    `Quiz` ;
+  * `progress.py` : `TrainingProgress` et ses décomptes.
+* `UserProfile.training` : les réponses, les quiz et les derniers réglages,
+  enregistrés dans le fichier de profil (un ancien profil se charge avec une
+  progression vide). *Delete all data* l'efface aussi.
+* `frontend/ui/` : `trainer_setup_screen.py`, `trainer_quiz_screen.py`,
+  `range_library_screen.py` (la bibliothèque, et `RangePickerDialog` pour le
+  calculateur d'équité), `trainer_stats_screen.py` ;
+  `frontend/components/chart_grid.py` (`ChartGrid`, `ChartLegend`).
+* `frontend/modes.py` : le mode Trainer et `TRAINER_MODES` ; `ToolsScreen`
+  prend un titre, un sous-titre et un nombre de colonnes, pour servir de
+  menu au Trainer. `LineChart.y_ceiling` et `show_points`.
+* Le Guide : le Trainer dans *Game modes*, et une page *Trainer*.
+
+## Objectifs
+
+* [x] Un menu Trainer entre Spin & Go et Outils
+* [x] Réglages du quiz : formats, situations, positions, tapis, longueur,
+      difficulté, horloge, tailles, préréglages
+* [x] Quiz : fold, call, raise, all-in, et la taille d'une relance, vérifiés
+      sur les tableaux, avec une explication
+* [x] Une bibliothèque de ranges par format, position et profondeur de tapis
+* [x] La bibliothèque dans le calculateur d'équité
+* [x] Un écran de progression
+* [ ] Situations postflop, ICM, plus de tapis et de formats (prochaines
+      mises à jour d'apprentissage)
+
+## Tests
+
+```text
+1991 passed
 ```
 
 [↑ Retour au sommaire](#sommaire)

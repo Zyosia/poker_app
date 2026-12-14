@@ -16,6 +16,10 @@ class ScreenKey(StrEnum):
     EQUITY = "equity"
     MY_STATS = "my_stats"
     SESSIONS = "sessions"
+    TRAINER = "trainer"
+    TRAINING = "training"
+    RANGE_LIBRARY = "range_library"
+    TRAINER_STATS = "trainer_stats"
 
 
 @dataclass(frozen=True)
@@ -66,6 +70,13 @@ MODES: tuple[Mode, ...] = (
         screen=ScreenKey.SPIN_SETUP,
     ),
     Mode(
+        key="trainer",
+        name="Trainer",
+        description="Pre-flop quizzes, the range library and your progress.",
+        symbol="✎",
+        screen=ScreenKey.TRAINER,
+    ),
+    Mode(
         key="tools",
         name="Tools",
         description="Hand replayer, equity calculator, your stats and sessions.",
@@ -102,5 +113,31 @@ TOOLS: tuple[Mode, ...] = (
         description="Your saved games: results, chip graph and every hand.",
         symbol="▤",
         screen=ScreenKey.SESSIONS,
+    ),
+)
+
+TRAINER_MODES: tuple[Mode, ...] = (
+    Mode(
+        key="training",
+        name="Training",
+        description="A spot and a hand: open, call, 3-bet or shove? Checked "
+        "against the charts.",
+        symbol="?",
+        screen=ScreenKey.TRAINING,
+    ),
+    Mode(
+        key="range_library",
+        name="Range Library",
+        description="Every chart: cash game, tournaments and Spin & Go, by "
+        "position and stack.",
+        symbol="▦",
+        screen=ScreenKey.RANGE_LIBRARY,
+    ),
+    Mode(
+        key="trainer_stats",
+        name="My Progress",
+        description="Your score by spot, position and stack; the hands you miss.",
+        symbol="↗",
+        screen=ScreenKey.TRAINER_STATS,
     ),
 )

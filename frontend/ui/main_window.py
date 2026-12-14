@@ -30,9 +30,12 @@ from backend.simulation.tournament_runner import (
     TournamentRunConfig,
     TournamentRunResult,
 )
+from backend.training.charts import Chart
+from backend.training.library import range_library
+from backend.training.quiz import Answer, Quiz, QuizSettings
 from frontend.components.card_widget import CardWidget
 from frontend.components.table_widget import FULL_SIZE
-from frontend.modes import MODES, TOOLS, Mode, ScreenKey
+from frontend.modes import MODES, TOOLS, TRAINER_MODES, Mode, ScreenKey
 from frontend.sounds import SoundPlayer
 
 from . import settings_dialog as settings_module
@@ -60,10 +63,14 @@ from .main_menu_screen import MainMenuScreen
 from .my_stats_screen import MyStatsScreen
 from .navigation_window import NavigationWindow
 from .playground import FRAME_BORDER, TITLE_BAR_HEIGHT, PlaygroundWindow
+from .range_library_screen import RangeLibraryScreen
 from .replayer_screen import ReplayerScreen
 from .session_browser_screen import SessionBrowserScreen
 from .settings_dialog import SettingsDialog
 from .tools_screen import ToolsScreen
+from .trainer_quiz_screen import TrainerQuizScreen
+from .trainer_setup_screen import TrainerSetupScreen
+from .trainer_stats_screen import TrainerStatsScreen
 
 GAME_WINDOW_MODES = {
     ScreenKey.CASH_SETUP: GameMode.CASH,
@@ -71,6 +78,8 @@ GAME_WINDOW_MODES = {
     ScreenKey.SPIN_SETUP: GameMode.SPIN,
 }
 """The modes played in a window of their own."""
+TRAINING_SAVE_EVERY = 10
+"""The Trainer's answers are saved every so many (and at the end of a quiz)."""
 DIALOG_SETTINGS = (
     "sound_effects",
     "sound_volume",
@@ -264,6 +273,17 @@ class MainWindow(NavigationWindow):
         self.my_stats_screen = MyStatsScreen()
         self.session_browser_screen = SessionBrowserScreen(self.library)
         self.session_browser_screen.in_use = self.paths_in_use
+        self.trainer_screen = ToolsScreen(
+            TRAINER_MODES,
+            title_text="TRAINER",
+            subtitle_text="Learn the pre-flop charts",
+            columns=len(TRAINER_MODES),
+        )
+        self.training_library = range_library()
+        self.trainer_setup_screen = TrainerSetupScreen(self.training_library)
+        self.trainer_quiz_screen = TrainerQuizScreen()
+        self.range_library_screen = RangeLibraryScreen(self.training_library)
+        self.trainer_stats_screen = TrainerStatsScreen()
 
         recovered = self.profile.bankroll.recover_open_games()
         self.startup_notice: str | None = None
@@ -278,6 +298,7 @@ class MainWindow(NavigationWindow):
         self.mode_screens: dict[ScreenKey, QWidget] = {
             ScreenKey.ARENA_SETUP: self.arena_setup_screen,
             ScreenKey.TOOLS: self.tools_screen,
+            ScreenKey.TRAINER: self.trainer_screen,
         }
 
         self.add_screens(
@@ -292,6 +313,11 @@ class MainWindow(NavigationWindow):
             self.equity_screen,
             self.my_stats_screen,
             self.session_browser_screen,
+            self.trainer_screen,
+            self.trainer_setup_screen,
+            self.trainer_quiz_screen,
+            self.range_library_screen,
+            self.trainer_stats_screen,
         )
         self.show_first(self.main_menu)
         self.settings_requested.connect(self.open_settings)
@@ -337,6 +363,7 @@ class MainWindow(NavigationWindow):
         self.my_stats_screen.refresh_requested.connect(self._show_my_stats)
         self.session_browser_screen.back_requested.connect(self.back)
         self.session_browser_screen.replay_requested.connect(self.replay_hand)
+        self._connect_trainer()
 
     # --- Settings ------------------------------------------------------------
 
@@ -720,10 +747,73 @@ class MainWindow(NavigationWindow):
 
         return screen.availableGeometry()
 
+    # --- Trainer (V3.4.1) ------------------------------------------------------
+
+    def _connect_trainer(self) -> None:
+        self.trainer_screen.tool_selected.connect(self.open_trainer)
+        self.trainer_screen.back_requested.connect(self.back)
+        setup = self.trainer_setup_screen
+        setup.start_requested.connect(self.start_training)
+        setup.back_requested.connect(self.back)
+        quiz = self.trainer_quiz_screen
+        quiz.answered.connect(self._on_training_answer)
+        quiz.finished.connect(self._on_training_finished)
+        quiz.library_requested.connect(self.show_in_library)
+        quiz.settings_requested.connect(self.back)
+        quiz.back_requested.connect(self.back_to_trainer)
+        self.range_library_screen.back_requested.connect(self.back)
+        stats = self.trainer_stats_screen
+        stats.back_requested.connect(self.back)
+        stats.reset_requested.connect(self.reset_training)
+
+    def open_trainer(self, mode: Mode) -> None:
+        if mode.screen == ScreenKey.TRAINING:
+            self.trainer_setup_screen.set_settings(self.profile.training.settings)
+            self.push(self.trainer_setup_screen)
+        elif mode.screen == ScreenKey.RANGE_LIBRARY:
+            self.push(self.range_library_screen)
+        elif mode.screen == ScreenKey.TRAINER_STATS:
+            self.trainer_stats_screen.show_progress(self.profile.training)
+            self.push(self.trainer_stats_screen)
+
+    def start_training(self, settings: QuizSettings) -> None:
+        """A quiz with these settings, remembered for the next one."""
+        self.profile.training.settings = settings
+        self.profile.save()
+        self.trainer_quiz_screen.start(self.training_library, settings)
+        self.push(self.trainer_quiz_screen)
+
+    def _on_training_answer(self, answer: Answer) -> None:
+        training = self.profile.training
+        training.record_answer(answer)
+
+        if len(training.answers) % TRAINING_SAVE_EVERY == 0:
+            self.profile.save()
+
+    def _on_training_finished(self, quiz: Quiz) -> None:
+        self.profile.training.record_quiz(quiz)
+        self.profile.save()
+
+    def show_in_library(self, chart: Chart) -> None:
+        self.range_library_screen.library_widget.show_chart(chart)
+        self.push(self.range_library_screen)
+
+    def back_to_trainer(self) -> None:
+        """Back to the Trainer's menu, from a quiz's results."""
+        while len(self.history) > 1 and self.current_screen is not self.trainer_screen:
+            self.back()
+
+    def reset_training(self) -> None:
+        self.profile.training.clear()
+        self.profile.save()
+        self.trainer_stats_screen.show_progress(self.profile.training)
+
     # --- Navigation ----------------------------------------------------------
 
     def stop_screen(self, screen: QWidget) -> None:
-        if screen is self.arena_watch_screen:
+        if screen is self.trainer_quiz_screen:
+            self.trainer_quiz_screen.stop()
+        elif screen is self.arena_watch_screen:
             self.arena_watch_screen.stop()
         elif screen is self.replayer_screen:
             self.replayer_screen.stop()
@@ -806,5 +896,6 @@ class MainWindow(NavigationWindow):
         self.arena_watch_screen.stop()
         self.replayer_screen.stop()
         self.equity_screen.stop()
+        self.trainer_quiz_screen.stop()  # A quiz left midway is saved.
         close_guide()
         super().closeEvent(event)

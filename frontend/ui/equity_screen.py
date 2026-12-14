@@ -9,10 +9,12 @@ timer, so the screen stays responsive and the numbers refine as it goes.
 """
 
 import random
+from collections.abc import Callable
 
 from PySide6.QtCore import QSize, Qt, QTimer, Signal
 from PySide6.QtWidgets import (
     QComboBox,
+    QDialog,
     QGridLayout,
     QHBoxLayout,
     QLabel,
@@ -30,6 +32,7 @@ from backend.poker_engine.constants import MAX_TABLE_SEATS, Card
 from frontend.components.card_picker import CardPicker, CardSlot
 from frontend.components.range_grid import RangeGrid
 from frontend.formatting import parse_cards
+from frontend.ui.range_library_screen import RangePickerDialog
 
 SLOT_SIZE = QSize(40, 56)
 MIN_HANDS = 2
@@ -198,6 +201,17 @@ class EquityScreen(QWidget):
         self.preset_combo.addItem(PRESET_PROMPT)
         self.preset_combo.addItems(list(PRESET_RANGES))
         self.preset_combo.activated.connect(self._on_preset_chosen)
+        self.library_button = QPushButton("Range library…")
+        self.library_button.setObjectName("small")
+        self.library_button.setToolTip(
+            "Take a range from the Trainer's library: any format, stack, "
+            "position and spot."
+        )
+        self.library_button.clicked.connect(self.open_range_library)
+        self.make_range_picker: Callable[[QWidget], RangePickerDialog] = (
+            RangePickerDialog.for_parent
+        )
+        """Builds the library dialog (replaced in tests)."""
         self.clear_range_button = QPushButton("Clear range")
         self.clear_range_button.setObjectName("small")
         self.clear_range_button.clicked.connect(self._clear_range)
@@ -278,6 +292,7 @@ class EquityScreen(QWidget):
         top = QHBoxLayout()
         top.addWidget(self.range_title, stretch=1)
         top.addWidget(self.preset_combo)
+        top.addWidget(self.library_button)
         layout.addLayout(top)
         layout.addWidget(self.range_grid, stretch=1)
         bottom = QHBoxLayout()
@@ -462,6 +477,25 @@ class EquityScreen(QWidget):
             self.range_row.set_range(hand_range)
             self.range_grid.set_labels(hand_range.labels)
             self._changed()
+
+    def open_range_library(self) -> None:
+        """Let the user pick a chart; its range goes to the edited player."""
+        if self.range_row is None:
+            return
+
+        dialog = self.make_range_picker(self)
+
+        if dialog.exec() == QDialog.DialogCode.Accepted:
+            self.use_library_range(dialog.hand_range(), dialog.range_name())
+
+    def use_library_range(self, hand_range: HandRange, name: str = "") -> None:
+        if self.range_row is None or not hand_range.labels:
+            return
+
+        self.range_row.set_range(hand_range)
+        self.range_grid.set_labels(hand_range.labels)
+        self.range_title.setToolTip(name)
+        self._changed()
 
     def _clear_range(self) -> None:
         if self.range_row is not None:

@@ -310,11 +310,23 @@ SECTIONS: tuple[Section, ...] = (
                 ),
             ),
             Topic(
+                "✎ Trainer",
+                (
+                    "Pre-flop quizzes: a spot and a hand, you choose fold, call, "
+                    "raise or all-in (and the size of a raise), checked against "
+                    "the charts. The <b>Range Library</b> shows every chart, and "
+                    "<b>My Progress</b> your score by spot, seat and stack. See "
+                    "the <i>Trainer</i> page.",
+                ),
+            ),
+            Topic(
                 "◈ Tools",
                 (
                     "<b>Hand Replayer</b>: replay any saved hand step by step. "
                     "<b>Equity Calculator</b>: the chances of hands or ranges on any "
-                    "board. <b>My Stats</b>: your own VPIP, PFR, aggression and "
+                    "board; <b>Range library…</b> takes a range from the "
+                    "Trainer's charts. <b>My Stats</b>: your own VPIP, PFR, "
+                    "aggression and "
                     "results. <b>Sessions</b>: every saved game, its chip graph and "
                     "its hands; a session can be deleted there. PokerStars and "
                     "Winamax hand histories can be imported: they stay in the "
@@ -383,6 +395,59 @@ SECTIONS: tuple[Section, ...] = (
                     "table speed. The bankroll screen shows your balance, a graph "
                     "and every buy-in and prize. <b>Delete all data…</b> in the "
                     "settings starts again from zero, after a confirmation.",
+                ),
+            ),
+        ),
+    ),
+    Section(
+        key="trainer",
+        title="Trainer",
+        intro=(
+            "Learn the pre-flop decisions: which hands to open, defend, 3-bet "
+            "or shove, by format, seat and stack depth."
+        ),
+        topics=(
+            Topic(
+                "The quiz",
+                (
+                    "Choose the formats, the spots, your seats, a range of "
+                    "stacks, the number of questions, the difficulty and an "
+                    "optional clock, or start from a preset. Each question deals "
+                    "you a hand at a table where the action is already shown: "
+                    "answer with the buttons or the keys <b>F</b> fold, <b>C</b> "
+                    "call, <b>L</b> limp, <b>R</b> raise, <b>A</b> all-in, then "
+                    "<b>1</b>–<b>4</b> for the size and <b>Enter</b> for the "
+                    "next question.",
+                    "The answer shows the whole chart with your hand framed, "
+                    "the price of a call (the equity it needs) and, facing an "
+                    "all-in, your hand's equity against the shoving range. "
+                    "<b>Hard</b> asks only the close hands: those on the edge of "
+                    "a range.",
+                ),
+            ),
+            Topic(
+                "Where the charts come from",
+                (
+                    "<b>100 bb cash game</b> (6-max) and <b>40 / 25 bb "
+                    "tournaments</b>: simplified from published solver charts. "
+                    "<b>Push or fold</b> (3 to 15 bb), <b>facing an all-in</b> "
+                    "and <b>re-shoves</b> over an open (12 to 20 bb): solved by "
+                    "this application, the chip-EV equilibrium of an all-in or "
+                    "fold game with a big blind ante. <b>Spin & Go</b>: the "
+                    "push/fold ranges its bots play, three-handed and heads-up.",
+                    "A hand drawn half and half is <b>mixed</b>: solvers play it "
+                    "both ways, so both answers count. The charts are a strong "
+                    "baseline against good players; against a loose or a very "
+                    "tight table, the best play moves away from them.",
+                ),
+            ),
+            Topic(
+                "What is not covered yet",
+                (
+                    "Play after the flop, ICM (prize pressure near the money or "
+                    "at a final table), limping strategies and the small blind's "
+                    "25 bb tournament ranges. Short-stack charts are chip-EV: "
+                    "close to the bubble, call all-ins tighter.",
                 ),
             ),
         ),

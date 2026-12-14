@@ -18,6 +18,8 @@ from enum import StrEnum
 from pathlib import Path
 from typing import Any
 
+from backend.training.progress import TrainingProgress
+
 from .bankroll import Bankroll, BankrollDataError
 from .setup import DEFAULT_PLAYER_NAME, check_player_name
 
@@ -127,12 +129,15 @@ class UserProfile:
 
     settings: UserSettings = field(default_factory=UserSettings)
     bankroll: Bankroll = field(default_factory=Bankroll)
+    training: TrainingProgress = field(default_factory=TrainingProgress)
+    """The Trainer's answers and quizzes (V3.4.1)."""
 
     def to_dict(self) -> dict[str, Any]:
         return {
             "format_version": PROFILE_FORMAT_VERSION,
             "settings": self.settings.to_dict(),
             "bankroll": self.bankroll.to_dict(),
+            "training": self.training.to_dict(),
         }
 
     @classmethod
@@ -161,6 +166,7 @@ class UserProfile:
         return cls(
             settings=UserSettings.from_dict(data.get("settings", {})),
             bankroll=bankroll,
+            training=TrainingProgress.from_dict(data.get("training")),
         )
 
 
@@ -199,11 +205,17 @@ class ProfileStore:
     def bankroll(self) -> Bankroll:
         return self.profile.bankroll
 
+    @property
+    def training(self) -> TrainingProgress:
+        return self.profile.training
+
     def reset_data(self) -> None:
         """Forget the user's data: a new bankroll of 100,000 with an empty
-        ledger, and the default name. The other settings stay. The backup
-        file, which holds the previous profile, is deleted too."""
+        ledger, the default name and no Trainer progress. The other settings
+        stay. The backup file, which holds the previous profile, is deleted
+        too."""
         self.profile.bankroll = Bankroll()
+        self.profile.training.clear()
         self.profile.settings.player_name = UserSettings().player_name
         self.save()
 

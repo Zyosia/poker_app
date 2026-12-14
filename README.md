@@ -82,6 +82,8 @@ The goal of this project is to progressively build a reliable and extensible pok
 
 - [V3.3 — Playground, Bot Style Tips](#v33--playground-bot-style-tips)
 
+- [V3.4.1 — Trainer and Range Library](#v341--trainer-and-range-library)
+
 - [Later / Maybe](#later--maybe)
 
 - [Development Principles](#development-principles)
@@ -620,7 +622,7 @@ backend/
 │   ├── ranges.py          Starting hands, range notation, preset ranges (V1.1.1)
 │   ├── game_modes.py      Cash game, tournament, Spin & Go
 │   ├── bankroll.py        Bankroll, ledger, game accounts (V1.0.1)
-│   ├── profile.py         User profile file: settings and bankroll
+│   ├── profile.py         User profile file: settings, bankroll, training
 │   ├── persistence.py     Session saving and loading (JSON, format 4)
 │   ├── hand_records.py    Saved sessions read back as records (V1.1)
 │   ├── replay.py          A recorded hand dealt again, step by step (V1.1)
@@ -639,6 +641,14 @@ backend/
 │   ├── three_handed_solver.py  Three-handed push/fold by Monte Carlo CFR (V2.x)
 │   ├── push_fold_solutions.py  Their solutions, generated (V2.x)
 │   └── factory.py         Bot creation from a name (nit, tag, lag, …)
+├── training/              The Trainer: charts, quiz, progress (V3.4.1)
+│   ├── charts.py          Chart, formats, spots, actions, range notation
+│   ├── chart_data.py      Deep-stack charts (cash 100 bb, MTT 40 / 25 bb, Spin)
+│   ├── range_solver.py    Multi-player all-in solver (CFR+) for short stacks
+│   ├── solved_ranges.py   Its solutions, generated
+│   ├── library.py         RangeLibrary: every chart, by format, stack, spot
+│   ├── quiz.py            Settings, questions, grading, explanations
+│   └── progress.py        Answers and quizzes kept in the profile
 └── simulation/            Headless bot simulations (Beta 1.0)
     ├── config.py          SimulationConfig, SeatSpec, StackPolicy, seeds
     ├── table.py           ArenaTable: bots playing hands step by step
@@ -684,12 +694,14 @@ frontend/
 │   │   tournament_results_screen.py         Tournament and Spin & Go
 │   ├── arena_setup_screen.py, arena_progress_screen.py,
 │   │   arena_results_screen.py, arena_watch_screen.py  Bot Arena
+│   ├── trainer_setup_screen.py, trainer_quiz_screen.py,
+│   │   trainer_stats_screen.py, range_library_screen.py  Trainer (V3.4.1)
 │   └── tools_screen.py, replayer_screen.py, equity_screen.py,
 │       my_stats_screen.py, session_browser_screen.py   Tools (V1.1)
 └── components/            Card, seat, table, action panel, line and bar charts,
                            clock choice, buy-in and bankroll line, card picker,
                            range grid, bankroll bar, settings button, bot
-                           picker and hand history (V1.4)
+                           picker and hand history (V1.4), chart grid (V3.4.1)
 
 tests/                     Engine, application, bots, simulation and UI tests
 ```
@@ -3220,6 +3232,151 @@ each bot's play style at the table.
 
 ---
 
+# V3.4.1 — Trainer and Range Library
+
+**V3.4.1** is the first of the learning updates: a **Trainer** to practise
+the pre-flop decisions, a **Range Library** of 511 charts, and a progress
+screen. The equity calculator can take its ranges from the library.
+
+## Features
+
+### ✎ The Trainer menu
+
+- A new **Trainer** button on the main menu, between Spin & Go and Tools,
+  opens its own menu: **Training**, **Range Library** and **My Progress**.
+
+### ? Training: the quiz
+
+- **Before starting**, choose what to practise, or start from a preset
+  (*Cash 100 bb*, *Tournament push/fold*, *Spin & Go*, *Everything*):
+  - the **formats**: cash game, tournament (MTT), Spin & Go;
+  - the **spots**: open (first in), facing an open, facing a 3-bet, push or
+    fold, facing an all-in, re-shove over an open;
+  - **your seats** (UTG to BB) and a **range of stacks** (2 to 100 bb);
+  - the **number of questions** (10 to 50, or endless), the **difficulty**
+    (*Easy*: any hand; *Normal*: half close decisions; *Hard*: only hands on
+    the edge of a range), a **clock** (30, 15 or 8 s) and whether to ask the
+    **size** of every raise.
+  The screen counts the charts that match, and Start needs at least one.
+- **Each question** deals you a hand at a table showing the action so far
+  (blinds, ante, the open or the all-in you face, the players who folded),
+  with the spot in a sentence: *"The UTG opens to 2.2 bb; you are in the BB
+  with 40 bb."* Answer with the buttons or the keys **F** fold, **C** call,
+  **L** limp, **R** raise / 3-bet / 4-bet, **A** all-in. A raise then asks its
+  **size** among four (keys **1**–**4**).
+- **The answer** says right, wrong or *mixed* (an edge hand solvers play both
+  ways: both answers count), and explains it:
+  - the whole **chart** with your hand framed, and its frequencies;
+  - the **price** of a call: the equity it needs;
+  - facing an all-in, your hand's **equity against the shoving range**
+    (Monte Carlo);
+  - the right **size** and why (3× in position, 4× out of position…).
+  **Open in the library** shows the chart there. **Enter** goes on.
+- The **results** give the score, the best streak, the score by spot and
+  every hand missed; *Train again* or *Change the settings*.
+- The questions come as often from every kind of spot (there are many more
+  all-in charts than opening ones), with a hand dealt as often as it would be
+  at the table, and not the same hand twice in a row for a chart.
+
+### ▦ The Range Library
+
+- Every chart, chosen by **format**, **table** (Spin & Go: three-handed or
+  heads-up), **stack** and **spot**, then the seat in a list. The grid shows
+  each hand's action in colour (fold, call, limp, raise, all-in); a mixed hand
+  is split in two, and the hands a seat cannot hold in that spot are dimmed.
+- **Clicking a hand** says how it is played. The chart is also written **in
+  notation** (`Raise: 44+, A2s+, K9s+…`), with its frequencies and where it
+  comes from.
+
+| Format | Table | Stacks | Spots |
+|---|---|---|---|
+| Cash game | 6-max | 100 bb | open, facing an open (15 seat pairs), facing a 3-bet |
+| Tournament | 8-max, ante 1 bb | 40, 25 bb | open, BB defence (40 bb) |
+| Tournament | 8-max, ante 1 bb | 3 to 15 bb | push or fold, facing an all-in |
+| Tournament | 8-max, ante 1 bb | 12, 15, 20 bb | re-shove over an open |
+| Spin & Go | 3-handed | 25 bb | button open, big blind defence |
+| Spin & Go | 3-handed, heads-up | 2 to 15 bb | push or fold, facing an all-in |
+
+### ↗ My Progress
+
+- Your answers are kept in your profile: the **score of each quiz** on a
+  graph, and your accuracy **by spot**, **by seat**, **by stack** and **by
+  format**, the **weakest spots** (at least 5 answers) and the **hands most
+  missed**. **Reset my progress** forgets them, after a confirmation.
+
+### 🧮 Equity calculator
+
+- On the range page of a player, **Range library…** opens the library: pick a
+  chart, tick the actions to take (for example only the 3-bets) and whether
+  to include the mixed hands, and **Use this range**.
+
+## Where the charts come from
+
+- **Deep stacks** (cash game 100 bb; tournaments 40 and 25 bb; the Spin &
+  Go 25 bb button open and defence): written for this project from published
+  solver charts and simplified (*"edge hands are mixed"*), then checked
+  against their usual frequencies. A cash game UTG open is about 19% of
+  hands, the CO 26%, the button 45%; the vs 3-bet charts only hold hands
+  their seat opens.
+- **Short stacks** (tournaments 3 to 20 bb): **solved by this application**
+  (`backend/training/range_solver.py`). The game: one player goes all-in
+  (first in, or over a 2 bb open), each player behind calls or folds; the
+  first caller plays the hand, the others fold. Its equilibrium is found by
+  **CFR+** (1,500 iterations, every spot below 0.0001 bb from an equilibrium)
+  on an equity table of every pair of hands (Monte Carlo, exact card removal
+  between two players). 10 bb pushes: UTG 17%, CO 33%, button 43%, small
+  blind 71%, in line with the published Nash charts.
+- **Spin & Go** push/fold: the solutions the Spin & Go bots already play
+  (V2.0 and V2.x solvers), three-handed and heads-up, without ante.
+- **Not covered yet**: play after the flop, ICM (prize pressure near the
+  money and at final tables: short-stack charts are chip-EV, call tighter
+  there), limping strategies, the small blind at 25 bb in tournaments.
+
+## Application changes
+
+- `backend/training/` (new):
+  - `charts.py`: `Chart` and its spots, actions, posted chips, pot and price;
+    `chart_from_notation`;
+  - `chart_data.py`: the deep-stack charts;
+  - `range_solver.py` and `solved_ranges.py` (generated by
+    `python -m backend.training.range_solver`);
+  - `library.py`: `RangeLibrary` and `range_library()`;
+  - `quiz.py`: `QuizSettings`, `QuestionPicker`, `grade`, `explain`, `Quiz`;
+  - `progress.py`: `TrainingProgress`, with its tallies.
+- `UserProfile.training`: the answers, quizzes and last settings, saved in the
+  profile file (older profiles load with an empty progress). *Delete all
+  data* clears it too.
+- `frontend/ui/`: `trainer_setup_screen.py`, `trainer_quiz_screen.py`,
+  `range_library_screen.py` (the library, and `RangePickerDialog` for the
+  equity calculator), `trainer_stats_screen.py`;
+  `frontend/components/chart_grid.py` (`ChartGrid`, `ChartLegend`).
+- `frontend/modes.py`: the Trainer mode and `TRAINER_MODES`; `ToolsScreen`
+  takes a title, a subtitle and a number of columns, to serve as the
+  Trainer's menu. `LineChart.y_ceiling` and `show_points`.
+- The Guide: the Trainer in *Game modes*, and a *Trainer* page.
+
+## Objectives
+
+- [x] A Trainer menu between Spin & Go and Tools
+- [x] Quiz settings: formats, spots, seats, stacks, length, difficulty,
+      clock, sizing, presets
+- [x] Quiz: fold, call, raise, all-in, and the size of a raise, checked
+      against the charts, with an explanation
+- [x] A range library by format, seat and stack depth
+- [x] The library in the equity calculator
+- [x] A progress screen
+- [ ] Post-flop spots, ICM, more stacks and formats (next learning updates)
+
+## Tests
+
+```text
+1991 passed
+```
+
+[↑ Back to table of contents](#table-of-contents)
+
+---
+
 # Later / Maybe
 
 - [ ] Watch mode for Bot Arena tournament runs: moved from V1.0, a tournament
@@ -3305,7 +3462,7 @@ The engine core now has substantial test coverage, and the main rules for bettin
 
 **Alpha 1.1** continues this stabilization with integration and stress tests covering complete hands and sessions.
 
-The suite now contains **1939 passing tests** (`uv run pytest`), covering the simulation and the Bot Arena on top of betting rules, all-ins, re-raises, side pots, splits, showdown, eliminations, dealer rotation, chip conservation, and several complete-hand scenarios executed 100 times.
+The suite now contains **1991 passing tests** (`uv run pytest`), covering the Trainer, the simulation and the Bot Arena on top of betting rules, all-ins, re-raises, side pots, splits, showdown, eliminations, dealer rotation, chip conservation, and several complete-hand scenarios executed 100 times.
 
 The engine core now has sufficient coverage to move to the next stage: improving the engine architecture and introducing player abstraction before implementing simulation.
 

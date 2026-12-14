@@ -68,6 +68,10 @@ class LineChart(QWidget):
         """Keep 0 on the y axis (net results); off for a balance."""
         self.signed_values = True
         """Show "+" before positive values (net results)."""
+        self.y_ceiling: float | None = None
+        """Keep this value on the y axis too (100 for percentages)."""
+        self.show_points = False
+        """Mark every point with a dot (few points, such as one per quiz)."""
         self._names: tuple[str, ...] = ()
         self._points: list[ChartPoint] = []
         self._hover_index: int | None = None
@@ -109,7 +113,10 @@ class LineChart(QWidget):
 
     def _y_range(self) -> tuple[float, float, float]:
         """Return the rounded (low, high, step) of the y axis, zero included."""
-        values = [value for _, point in self._points for value in point] or [0]
+        values: list[float] = [v for _, point in self._points for v in point] or [0]
+
+        if self.y_ceiling is not None:
+            values.append(self.y_ceiling)
 
         if self.include_zero:
             low, high = min(0, *values), max(0, *values)
@@ -278,6 +285,13 @@ class LineChart(QWidget):
             painter.setPen(QPen(self._series_color(series), 2))
             painter.setBrush(Qt.BrushStyle.NoBrush)
             painter.drawPath(path)
+
+            if self.show_points:
+                painter.setPen(Qt.PenStyle.NoPen)
+                painter.setBrush(self._series_color(series))
+
+                for x, values in self._points:
+                    painter.drawEllipse(self._to_pixel(x, values[series]), 3, 3)
 
     def _paint_legend(self, painter: QPainter) -> None:
         x = self.plot_rect().left() + 110

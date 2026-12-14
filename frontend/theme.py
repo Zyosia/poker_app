@@ -99,6 +99,27 @@ QScrollArea#handHistory {
     border-radius: 10px;
 }
 QWidget#handHistoryContent { background: transparent; }
+QWidget#trainerStatsContent { background: transparent; }
+QListWidget#chartList {
+    background-color: #1b212b;
+    border: 1px solid #2c3442;
+    border-radius: 8px;
+    padding: 4px;
+    font-size: 13px;
+    color: #d4d9e1;
+}
+QListWidget#chartList::item { padding: 5px 8px; border-radius: 4px; }
+QListWidget#chartList::item:selected { background-color: #2f8f5b; color: #ffffff; }
+QListWidget#chartList::item:hover:!selected { background-color: #232a36; }
+QTextEdit#chartNotation {
+    background-color: #14181f;
+    border: 1px solid #2c3442;
+    border-radius: 6px;
+    color: #d4d9e1;
+    font-family: Consolas, "Courier New", monospace;
+    font-size: 12px;
+}
+QLabel#chartTitle { font-size: 17px; font-weight: 700; color: #f2c14e; }
 QFrame#historyHand { background-color: #1b212b; border-radius: 8px; }
 QLabel#historyHandTitle { font-size: 13px; font-weight: 700; color: #f2c14e; }
 QLabel#historyBlinds { font-size: 11px; color: #9aa4b2; }

@@ -1,4 +1,4 @@
-"""The Tools screen: one card per tool (V1.1)."""
+"""The Tools screen: one card per tool (V1.1); the Trainer's menu too (V3.4.1)."""
 
 from collections.abc import Sequence
 
@@ -19,13 +19,20 @@ class ToolsScreen(QWidget):
     """Emitted with the chosen tool (a ``Mode``)."""
     back_requested = Signal()
 
-    def __init__(self, tools: Sequence[Mode], parent: QWidget | None = None) -> None:
+    def __init__(
+        self,
+        tools: Sequence[Mode],
+        parent: QWidget | None = None,
+        title_text: str = "TOOLS",
+        subtitle_text: str = "Study your games",
+        columns: int = TOOL_COLUMNS,
+    ) -> None:
         super().__init__(parent)
 
-        title = QLabel("TOOLS")
+        title = QLabel(title_text)
         title.setObjectName("title")
         title.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        subtitle = QLabel("Study your games")
+        subtitle = QLabel(subtitle_text)
         subtitle.setObjectName("subtitle")
         subtitle.setAlignment(Qt.AlignmentFlag.AlignCenter)
 
@@ -39,7 +46,7 @@ class ToolsScreen(QWidget):
             card = ModeCard(tool)
             card.clicked.connect(lambda _=False, t=tool: self.tool_selected.emit(t))
             self.cards.append(card)
-            grid.addWidget(card, index // TOOL_COLUMNS, index % TOOL_COLUMNS)
+            grid.addWidget(card, index // columns, index % columns)
 
         self.message_label = QLabel()
         self.message_label.setObjectName("statusText")
