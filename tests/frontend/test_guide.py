@@ -8,7 +8,7 @@ from PySide6.QtWidgets import QApplication
 
 from backend.application.profile import ProfileStore
 from backend.bots.factory import BOT_TYPES
-from frontend.guide import BOT_GUIDES, MAX_LEVEL, SECTIONS, TRAITS
+from frontend.guide import ALL_SECTIONS, BOT_GUIDES, MAX_LEVEL, SECTIONS, TRAITS
 from frontend.ui import guide_window
 from frontend.ui.arena_setup_screen import ArenaSetupScreen
 from frontend.ui.guide_window import GuidePage, close_guide, meter, open_guide
@@ -55,9 +55,10 @@ def test_the_guide_has_a_page_per_section(qapp: QApplication) -> None:
     guide = open_guide()
 
     assert guide.current_section == "welcome"
-    assert guide.navigation.count() == len(SECTIONS)
+    assert guide.navigation.topLevelItemCount() == len(SECTIONS)
+    assert guide.section_keys == [section.key for section in ALL_SECTIONS]
 
-    for section in SECTIONS:
+    for section in ALL_SECTIONS:
         guide.show_section(section.key)
         assert guide.current_section == section.key
 

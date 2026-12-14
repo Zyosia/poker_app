@@ -84,6 +84,8 @@ The goal of this project is to progressively build a reliable and extensible pok
 
 - [V3.4.1 — Trainer and Range Library](#v341--trainer-and-range-library)
 
+- [V3.4.2 — Equity Calculator, Equity & Math Guide](#v342--equity-calculator-equity--math-guide)
+
 - [Later / Maybe](#later--maybe)
 
 - [Development Principles](#development-principles)
@@ -618,8 +620,11 @@ backend/
 │   ├── structures.py      Default blind structures
 │   ├── hand_summary.py    A player's stats from the hand history
 │   ├── action_clock.py    Action clock, time bank, clock presets (V1.0.1)
-│   ├── equity.py          Run-out equity (V1.0.1), equity calculator (V1.1)
-│   ├── ranges.py          Starting hands, range notation, preset ranges (V1.1.1)
+│   ├── equity.py          Run-out equity (V1.0.1), equity calculator (V1.1),
+│   │                      weights and equity by hand (V3.4.2)
+│   ├── equity_math.py     Outs, rule of 2 and 4, pot odds, EV, alpha, MDF (V3.4.2)
+│   ├── ranges.py          Starting hands, range notation, preset ranges (V1.1.1),
+│   │                      weighted ranges "AQs:0.5" (V3.4.2)
 │   ├── game_modes.py      Cash game, tournament, Spin & Go
 │   ├── bankroll.py        Bankroll, ledger, game accounts (V1.0.1)
 │   ├── profile.py         User profile file: settings, bankroll, training
@@ -674,6 +679,9 @@ frontend/
 ├── runout.py              Cards face up and equity after an all-in is called
 ├── modes.py               Modes listed by the main menu
 ├── guide.py               The content of the Guide (V2.0)
+├── guide_model.py         Its pages: sections, sub-sections, terms (V3.4.2)
+├── guide_math.py          The Guide's "Equity & math" pages (V3.4.2)
+├── guide_terms.py         The Guide's poker terms: basics, statistics, strategy
 ├── sounds.py              Sound effects and the player (V1.2)
 ├── sound_synthesis.py     Makes the sound files (python -m frontend.sound_synthesis)
 ├── assets/sounds/         The sound effects (WAV)
@@ -683,7 +691,7 @@ frontend/
 │   ├── game_window.py     One game at a table of its own (V1.3)
 │   ├── playground.py      The window holding every table (V3.3)
 │   ├── settings_dialog.py The settings window (V1.2)
-│   ├── guide_window.py    The Guide: application, bot styles, terms (V2.0)
+│   ├── guide_window.py    The Guide: a tree of pages, term cards (V2.0, V3.4.2)
 │   ├── replayer_window.py The replayer beside a table (V2.1)
 │   ├── tournament_lobby.py, bot_manager_dialog.py  Lobby and bots (V3.1)
 │   ├── table_spectator_window.py  Watch another table (V3.1.1)
@@ -3377,6 +3385,125 @@ screen. The equity calculator can take its ranges from the library.
 
 ---
 
+# V3.4.2 — Equity Calculator, Equity & Math Guide
+
+**V3.4.2** continues the learning updates: the **equity calculator** takes
+mixed strategies into account and explains its numbers, and the **Guide**
+gains an *Equity & math* section and a poker glossary in three pages.
+
+## Features
+
+### % Equity calculator
+
+- **Weighted ranges (mixed strategies).** At equilibrium, hands on the edge
+  of a range are played two ways, each part of the time. A hand can now be in
+  a range at a **weight**: painted at 100, 75, 50 or 25% (*Paint at…*), its
+  cell filled in proportion, or written as solvers write it, `AQs:0.5`,
+  `A5s-A2s:50%`. A hand at 0.5 is dealt half as often as a full one: the
+  calculator draws each combination in proportion to its weight (exact
+  counts weigh every deal). The range line reads *"46.5 of 64 combos"*.
+- **The Range library brings mixed hands in at half weight**: taking only the
+  3-bets of a chart counts its hands that 3-bet or call at 0.5. *Edge hands:
+  at half weight / in full / left out*.
+- **Equity by hand.** After a calculation, the range grid becomes a **heat
+  map**: each hand coloured by its equity against the others (red loses,
+  green wins), its equity under its name, and the **range's equity** above
+  the grid. Hovering a hand gives its combos, weight, equity and how often it
+  was dealt.
+- **The math** tab shows how the numbers were found:
+  - the method: an **exact count** (*"C(45, 2) = 990 boards"*, the sets of
+    hands that fit together) or a **Monte Carlo estimate**, with its margin
+    (1.96 × √(variance ÷ deals)) and the number of deals it would take to
+    count everything;
+  - each player's equity as **won + share of split pots**;
+  - **card removal**: each range's combos, those left once the cards seen
+    are removed, and their weighted count;
+  - with every hand face up on the flop or the turn, the **outs** of each
+    hand behind (listed), the **rule of 2 and 4** (with its correction past 8
+    outs) next to the **exact chance** to hit, and why it differs from the
+    equity.
+- **Pot odds** tab: the pot and the bet to call (or a bet of ⅓, ½, ⅔ pot,
+  pot, 2× pot in one click) give the **odds**, the **equity needed**, the
+  **EV of the call** for the chosen player (green or red), the **implied
+  odds** a short call needs, and the bettor's side: **alpha** (how often a
+  bluff must work) and the **minimum defence frequency**.
+- **Smoother**: **live results** (the calculation starts again by itself a
+  moment after each change, unless turned off), **Ctrl+Enter** or **F5** to
+  calculate, an equity bar per player, an incomplete input waits quietly
+  instead of showing an error.
+- It stays light: the counting still runs in ~40 ms steps on a timer, the
+  outs are counted once per calculation, the hand tallies cost one dictionary
+  update per range per deal.
+
+### ? The Guide
+
+- The list of sections is now a **tree**: a section can hold pages.
+- **Equity & math** (new), eight pages: *What equity is*, *Pre-flop
+  match-ups*, *Outs and the rule of 2 and 4*, *Pot odds and implied odds*,
+  *Expected value and fold equity*, *Combinations and blockers*,
+  *Estimating at the table*, *How the calculator works*. Tables of draws,
+  bet sizes and match-ups, worked examples.
+- **Poker terms**, now three pages of **term cards** (87 terms, up from about
+  twenty), each with its meaning and often an example:
+  - **Basics**: positions, actions, cards and the board, the table and the
+    chips;
+  - **Statistics**: before the flop, after the flop, results (VPIP, PFR,
+    3-bet, AF, AFq, WTSD, W$SD, WWSF, bb/100, ROI, variance, all-in EV…);
+  - **Strategy**: ranges and equity, betting, theory (EV, GTO, alpha, MDF,
+    SPR…), tournaments (M ratio, push/fold, ICM, bubble).
+- A parent page lists its pages as links.
+
+## Where the numbers come from
+
+- Hit chances are **exact counts**: 1 − C(misses, k) ÷ C(unseen, k).
+- Pot odds, alpha and MDF follow from their formulas (call ÷ final pot,
+  bet ÷ (pot + bet), pot ÷ (pot + bet)).
+- Pre-flop match-ups were **measured with the calculator** (exact count for
+  A♠A♥ vs K♣K♦: 81.3%; 400,000 random deals, ±0.15%, for the others) and
+  agree with the published tables of PokerStove-style calculators.
+- Definitions follow the usual meaning on poker training sites and in
+  tracking software (PokerTracker, Hold'em Manager); benchmarks such as *"a
+  solid 6-max regular plays 20 to 27% of hands"* are orders of magnitude,
+  not rules. The M-ratio zones are Harrington's.
+
+## Application changes
+
+- `HandRange.partial`, `from_weights`, `weights`, `weight`, `is_weighted`,
+  `weighted_combos`, `weighted_count`; `share` counts the weights;
+  `parse_weighted_range`, `weighted_notation`, `format_weight`. A range
+  without weights is unchanged.
+- `EquityCalculator`: weighted draws and exact counts; `hand_breakdown`
+  (`HandEquity`), `range_info` (`RangeInfo`), `boards_per_deal`,
+  `unseen_cards`, `to_come`; `breakdown_equity`.
+- `backend/application/equity_math.py` (new): `count_outs` (`Outs`),
+  `hit_chance`, `CallMath`.
+- `RangeGrid`: painting weight, heat map, tooltips.
+- `RangePickerDialog.mixed_combo` replaces the mixed-hands check box.
+- The Guide: `frontend/guide_model.py` (`Section.children`, `groups`,
+  `Term`, `TermGroup`, `table`), `guide_math.py`, `guide_terms.py`; the
+  window's navigation is a `QTreeWidget`, with `TermCard`s and links.
+
+## Objectives
+
+- [x] Mixed decisions in the equity calculator: weighted ranges
+- [x] Show the math behind a result
+- [x] Pot odds, EV, implied odds, alpha and MDF next to the equity
+- [x] Equity of each hand of a range
+- [x] Live results and shortcuts, without slowing the application
+- [x] An *Equity & math* section in the Guide
+- [x] Poker terms in three pages (basics, statistics, strategy), as a tree
+- [ ] Post-flop spots in the Trainer, ICM (next learning updates)
+
+## Tests
+
+```text
+2033 passed
+```
+
+[↑ Back to table of contents](#table-of-contents)
+
+---
+
 # Later / Maybe
 
 - [ ] Watch mode for Bot Arena tournament runs: moved from V1.0, a tournament
@@ -3462,7 +3589,7 @@ The engine core now has substantial test coverage, and the main rules for bettin
 
 **Alpha 1.1** continues this stabilization with integration and stress tests covering complete hands and sessions.
 
-The suite now contains **1991 passing tests** (`uv run pytest`), covering the Trainer, the simulation and the Bot Arena on top of betting rules, all-ins, re-raises, side pots, splits, showdown, eliminations, dealer rotation, chip conservation, and several complete-hand scenarios executed 100 times.
+The suite now contains **2033 passing tests** (`uv run pytest`), covering the equity calculator's weighted ranges and math, the Trainer, the simulation and the Bot Arena on top of betting rules, all-ins, re-raises, side pots, splits, showdown, eliminations, dealer rotation, chip conservation, and several complete-hand scenarios executed 100 times.
 
 The engine core now has sufficient coverage to move to the next stage: improving the engine architecture and introducing player abstraction before implementing simulation.
 

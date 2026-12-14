@@ -1,28 +1,18 @@
 """The content of the Guide window: the application, the bots, the terms.
 
 Text only, so the window (``ui/guide_window.py``) stays a simple layout and
-the content is easy to keep up to date. The bot entries are keyed like
-``backend.bots.factory.BOT_TYPES``; a test checks that every bot has one.
+the content is easy to keep up to date. The "Equity & math" section and the
+"Poker terms" glossary (V3.4.2) live in ``guide_math.py`` and
+``guide_terms.py``; their pages are sub-sections in the guide's tree. The
+bot entries are keyed like ``backend.bots.factory.BOT_TYPES``; a test checks
+that every bot has one.
 """
 
 from dataclasses import dataclass
 
-
-@dataclass(frozen=True)
-class Topic:
-    """A heading and its paragraphs (simple rich text: <b>, <i>)."""
-
-    title: str
-    paragraphs: tuple[str, ...]
-
-
-@dataclass(frozen=True)
-class Section:
-    key: str
-    title: str
-    intro: str
-    topics: tuple[Topic, ...] = ()
-
+from frontend.guide_math import MATH
+from frontend.guide_model import Section, Topic, walk
+from frontend.guide_terms import TERMS
 
 TRAITS = ("Hands played", "Aggression", "Bluffs", "Calls down", "Strength")
 """The meters of each bot card, from 1 (very little) to 5 (a lot)."""
@@ -226,7 +216,8 @@ SECTIONS: tuple[Section, ...] = (
                     "everyone else folds before.",
                     "Start against the <b>Calling Station</b> or the <b>Nit</b>, the "
                     "easiest styles to read, then try the <b>Shark</b>. The "
-                    "<b>Poker terms</b> page explains the vocabulary.",
+                    "<b>Poker terms</b> pages explain the vocabulary, from the "
+                    "<i>Basics</i> on; <b>Equity & math</b> the numbers.",
                 ),
             ),
         ),
@@ -324,9 +315,11 @@ SECTIONS: tuple[Section, ...] = (
                 (
                     "<b>Hand Replayer</b>: replay any saved hand step by step. "
                     "<b>Equity Calculator</b>: the chances of hands or ranges on any "
-                    "board; <b>Range library…</b> takes a range from the "
-                    "Trainer's charts. <b>My Stats</b>: your own VPIP, PFR, "
-                    "aggression and "
+                    "board, weighted ranges included; <b>Range library…</b> takes "
+                    "a range from the Trainer's charts, the heat map shows each "
+                    "hand's equity, and the <i>The math</i> and <i>Pot odds</i> "
+                    "tabs explain the numbers (see <i>Equity & math</i>). "
+                    "<b>My Stats</b>: your own VPIP, PFR, aggression and "
                     "results. <b>Sessions</b>: every saved game, its chip graph and "
                     "its hands; a session can be deleted there. PokerStars and "
                     "Winamax hand histories can be imported: they stay in the "
@@ -462,62 +455,14 @@ SECTIONS: tuple[Section, ...] = (
             "hand, and how strong it is overall."
         ),
     ),
-    Section(
-        key="terms",
-        title="Poker terms",
-        intro="The words of poker used in the application.",
-        topics=(
-            Topic(
-                "Positions",
-                (
-                    "<b>BTN</b> the button (the dealer), the best seat: it acts last "
-                    "after the flop. <b>SB</b> and <b>BB</b> the small and big "
-                    "blinds, forced bets. <b>UTG</b> (under the gun) acts first "
-                    "before the flop, then <b>UTG+1</b>, <b>UTG+2</b>, <b>LJ</b> "
-                    "(lojack), <b>HJ</b> (hijack) and <b>CO</b> (cutoff).",
-                ),
-            ),
-            Topic(
-                "Actions",
-                (
-                    "<b>Check</b>: pass without betting. <b>Call</b>: match the bet. "
-                    "<b>Raise</b>: bet more. <b>All-in</b>: bet every chip. A "
-                    "<b>3-bet</b> is a re-raise, a <b>C-bet</b> (continuation bet) a "
-                    "bet on the flop by the player who raised before it. A "
-                    "<b>limp</b> is a call of the big blind instead of a raise.",
-                ),
-            ),
-            Topic(
-                "Statistics",
-                (
-                    "<b>VPIP</b>: share of hands a player puts money in voluntarily. "
-                    "<b>PFR</b>: share of hands raised before the flop. <b>AF</b> "
-                    "(aggression factor): bets and raises per call. <b>WTSD</b>: "
-                    "share of hands that go to showdown. <b>bb/100</b>: big blinds "
-                    "won per 100 hands. <b>ROI</b>: profit per buy-in in "
-                    "tournaments.",
-                ),
-            ),
-            Topic(
-                "Strategy",
-                (
-                    "<b>Range</b>: all the hands a player could have, given what "
-                    "they did. <b>Equity</b>: your share of the pot on average if "
-                    "the cards were all dealt. <b>Pot odds</b>: what a call costs "
-                    "against what it can win. <b>Expected value (EV)</b>: what an "
-                    "action wins or loses on average.",
-                    "<b>M ratio</b>: your stack divided by the cost of a round of "
-                    "blinds and antes; below about 7, it is time to shove or fold. "
-                    "<b>Push/fold</b>: going all-in or folding, nothing else. "
-                    "<b>CFR</b> (counterfactual regret minimization): the method "
-                    "poker AIs use to find unexploitable strategies by playing "
-                    "against themselves.",
-                ),
-            ),
-        ),
-    ),
+    MATH,
+    TERMS,
 )
 
 
+ALL_SECTIONS: tuple[Section, ...] = tuple(walk(SECTIONS))
+"""Every page of the guide, sub-sections included, in the tree's order."""
+
+
 def section(key: str) -> Section:
-    return next(s for s in SECTIONS if s.key == key)
+    return next(s for s in ALL_SECTIONS if s.key == key)

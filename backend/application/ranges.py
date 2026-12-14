@@ -6,13 +6,20 @@ hands below it ("AKo", 12 combinations). Notation, as in common equity tools:
 
 - ``QQ``, ``AKs``, ``AKo``, and ``AK`` for both suited and offsuit;
 - ``QQ+`` (QQ to AA), ``A9s+`` (A9s to AKs), ``KTo+``, ``KT+``;
-- ``22-55``, ``K9s-K6s``; hands separated by commas or spaces.
+- ``22-55``, ``K9s-K6s``; hands separated by commas or spaces;
+- a **weight** after a colon (V3.4.2), as solvers write it: ``AQs:0.5`` or
+  ``A5s-A2s:50%`` for hands played only part of the time.
 
-Every combination of a range counts the same (no weights).
+**Weights.** At equilibrium many hands are played two ways, each part of
+the time (a mixed strategy): a button calls with A5s half the time and
+3-bets it the other half. A range keeps such a hand with a weight from 0 to
+1, the share of its combinations that take the line: AQs at 0.5 counts as
+2 of its 4 combinations. Every combination of a hand weighs the same.
 """
 
-from dataclasses import dataclass
-from functools import cache
+from collections.abc import Mapping
+from dataclasses import dataclass, field
+from functools import cache, cached_property
 from itertools import combinations
 
 from backend.poker_engine.constants import RANKS, SUITS, Card
@@ -64,13 +71,42 @@ def label_combos(label: str) -> tuple[Combo, ...]:
 
 @dataclass(frozen=True)
 class HandRange:
-    """A set of starting hands."""
+    """A set of starting hands, some of them played only part of the time."""
 
     labels: frozenset[str]
+    partial: frozenset[tuple[str, float]] = field(default=frozenset())
+    """The hands of ``labels`` with a weight below 1, and their weight (the
+    others weigh 1). Built by ``from_weights`` rather than by hand."""
+
+    @classmethod
+    def from_weights(cls, weights: Mapping[str, float]) -> "HandRange":
+        """A range from each hand's weight; a weight of 0 leaves it out."""
+        kept = {label: min(1.0, w) for label, w in weights.items() if w > 0}
+
+        return cls(
+            frozenset(kept),
+            frozenset((label, w) for label, w in kept.items() if w < 1.0),
+        )
 
     @classmethod
     def parse(cls, text: str) -> "HandRange":
-        return cls(frozenset(parse_range(text)))
+        return cls.from_weights(parse_weighted_range(text))
+
+    @cached_property
+    def weights(self) -> dict[str, float]:
+        """Every hand's weight, from 0 (excluded) to 1."""
+        weights = dict.fromkeys(self.labels, 1.0)
+        weights.update(self.partial)
+
+        return weights
+
+    def weight(self, label: str) -> float:
+        return self.weights.get(label, 0.0)
+
+    @property
+    def is_weighted(self) -> bool:
+        """True when some hand is played only part of the time."""
+        return bool(self.partial)
 
     def combos(self) -> tuple[Combo, ...]:
         return tuple(
@@ -80,18 +116,35 @@ class HandRange:
             for combo in label_combos(label)
         )
 
+    def weighted_combos(self) -> tuple[tuple[Combo, float], ...]:
+        """Every combination and the weight of its hand."""
+        weights = self.weights
+
+        return tuple(
+            (combo, weights[label])
+            for label in ALL_LABELS
+            if label in weights
+            for combo in label_combos(label)
+        )
+
     @property
     def combo_count(self) -> int:
+        """The combinations of the hands, whatever their weight."""
         return sum(len(label_combos(label)) for label in self.labels)
 
     @property
+    def weighted_count(self) -> float:
+        """The combinations counted with their weight (AQs at 0.5: 2)."""
+        return sum(len(label_combos(label)) * w for label, w in self.weights.items())
+
+    @property
     def share(self) -> float:
-        """Share of all 1,326 starting combinations."""
-        return self.combo_count / TOTAL_COMBOS
+        """Share of all 1,326 starting combinations, weights included."""
+        return self.weighted_count / TOTAL_COMBOS
 
     @property
     def notation(self) -> str:
-        return range_notation(self.labels)
+        return weighted_notation(self.weights)
 
 
 ANY_TWO = HandRange(frozenset(ALL_LABELS))
@@ -101,13 +154,45 @@ ANY_TWO = HandRange(frozenset(ALL_LABELS))
 
 
 def parse_range(text: str) -> set[str]:
-    """The starting hands of a range written in notation; raises ValueError."""
-    labels: set[str] = set()
+    """The starting hands of a range written in notation, whatever their
+    weight; raises ValueError."""
+    return set(parse_weighted_range(text))
+
+
+def parse_weighted_range(text: str) -> dict[str, float]:
+    """Each hand of a range in notation and its weight (1 unless written
+    "AQs:0.5"); a hand written twice keeps its last weight. Raises
+    ValueError."""
+    weights: dict[str, float] = {}
 
     for token in text.replace(",", " ").split():
-        labels |= _parse_token(token)
+        hands, colon, written = token.partition(":")
+        weight = _parse_weight(written, token) if colon else 1.0
 
-    return labels
+        for label in _parse_token(hands):
+            weights[label] = weight
+
+    return {label: weight for label, weight in weights.items() if weight > 0}
+
+
+def _parse_weight(text: str, token: str) -> float:
+    """ "0.5", "50%" or "50" (above 1: a percentage) as a share of 1."""
+    percent = text.endswith("%")
+
+    try:
+        value = float(text.rstrip("%"))
+    except ValueError:
+        value = -1.0
+
+    if percent or value > 1:
+        value /= 100
+
+    if not 0 <= value <= 1:
+        raise ValueError(
+            f"“{token}”: a weight goes from 0 to 1 (like AQs:0.5) or 0% to 100%."
+        )
+
+    return value
 
 
 def _parse_token(token: str) -> set[str]:
@@ -190,6 +275,33 @@ def _between(first: str, last: str) -> list[str]:
     start, end = sorted((GRID_RANKS.index(first), GRID_RANKS.index(last)))
 
     return list(GRID_RANKS[start : end + 1])
+
+
+def format_weight(weight: float) -> str:
+    """0.5 → "0.5", 0.333333 → "0.333"."""
+    return f"{round(weight, 3):g}"
+
+
+def weighted_notation(weights: Mapping[str, float]) -> str:
+    """The notation of a weighted range: the full hands first, then each
+    weight's hands with their weight ("QQ+, AKs, AQs:0.5, A5s-A2s:0.5")."""
+    by_weight: dict[float, set[str]] = {}
+
+    for label, weight in weights.items():
+        by_weight.setdefault(round(min(weight, 1.0), 3), set()).add(label)
+
+    parts: list[str] = []
+
+    for weight in sorted(by_weight, reverse=True):
+        text = range_notation(by_weight[weight])
+
+        if weight >= 1:
+            parts.append(text)
+        else:
+            suffix = f":{format_weight(weight)}"
+            parts.extend(part + suffix for part in text.split(", "))
+
+    return ", ".join(part for part in parts if part and not part.startswith(":"))
 
 
 def range_notation(labels: frozenset[str] | set[str]) -> str:

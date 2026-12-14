@@ -341,9 +341,21 @@ class RangeLibraryScreen(QWidget):
         layout.addWidget(self.back_button, alignment=Qt.AlignmentFlag.AlignHCenter)
 
 
+MIXED_WEIGHTS: tuple[tuple[str, float], ...] = (
+    ("at half weight", 0.5),
+    ("in full", 1.0),
+    ("left out", 0.0),
+)
+"""How the picker counts a hand played two ways when only one is ticked."""
+
+
 class RangePickerDialog(QDialog):
     """Takes a range from the library for the equity calculator: the hands
-    the chart plays the ticked ways."""
+    the chart plays the ticked ways.
+
+    V3.4.2: a hand the chart plays two ways (an edge hand of a mixed
+    strategy) comes in at half weight when only one of its ways is ticked,
+    so a "3-bet" range counts half of the hands that 3-bet or call."""
 
     def __init__(
         self, library: RangeLibrary | None = None, parent: QWidget | None = None
@@ -355,8 +367,16 @@ class RangePickerDialog(QDialog):
         self.library_widget = RangeLibraryWidget(library)
         self.act_checks: dict[Act, QCheckBox] = {}
         self.acts_row = QHBoxLayout()
-        self.mixed_check = QCheckBox("With the edge hands (played part of the time)")
-        self.mixed_check.setChecked(True)
+        self.mixed_combo = QComboBox()
+
+        for text, weight in MIXED_WEIGHTS:
+            self.mixed_combo.addItem(text, weight)
+
+        self.mixed_combo.setToolTip(
+            "Edge hands are played two ways, each part of the time. With one of "
+            "their ways ticked they count at half weight (as solvers mix them), "
+            "in full, or not at all."
+        )
         self.count_label = QLabel()
         self.count_label.setObjectName("sectionTitle")
         self.use_button = QPushButton("Use this range")
@@ -365,7 +385,7 @@ class RangePickerDialog(QDialog):
         cancel = QPushButton("Cancel")
         cancel.clicked.connect(self.reject)
 
-        self.mixed_check.toggled.connect(self._count)
+        self.mixed_combo.currentIndexChanged.connect(self._count)
         self.library_widget.chart_changed.connect(self._show_acts)
 
         bottom = QHBoxLayout()
@@ -373,7 +393,11 @@ class RangePickerDialog(QDialog):
         caption.setObjectName("sectionTitle")
         bottom.addWidget(caption)
         bottom.addLayout(self.acts_row)
-        bottom.addWidget(self.mixed_check)
+        mixed_caption = QLabel("EDGE HANDS:")
+        mixed_caption.setObjectName("sectionTitle")
+        bottom.addSpacing(12)
+        bottom.addWidget(mixed_caption)
+        bottom.addWidget(self.mixed_combo)
         bottom.addStretch()
         bottom.addWidget(self.count_label)
         bottom.addWidget(cancel)
@@ -415,14 +439,23 @@ class RangePickerDialog(QDialog):
         if chart is None:
             return HandRange(frozenset())
 
-        mixed = self.mixed_check.isChecked()
-        labels: set[str] = set()
+        ticked = {act for act, check in self.act_checks.items() if check.isChecked()}
+        partial = float(self.mixed_combo.currentData())
+        weights: dict[str, float] = {}
 
-        for act, check in self.act_checks.items():
-            if check.isChecked():
-                labels |= chart.labels_for(act, mixed)
+        for act in ticked:
+            for label in chart.labels_for(act, mixed=False):
+                weights[label] = 1.0
 
-        return HandRange(frozenset(labels))
+        for label, pair in chart.mixed.items():
+            taken = len(ticked & set(pair))
+
+            if taken == len(pair):
+                weights[label] = 1.0
+            elif taken:
+                weights[label] = partial
+
+        return HandRange.from_weights(weights)
 
     def range_name(self) -> str:
         chart = self.library_widget.chart
@@ -433,5 +466,6 @@ class RangePickerDialog(QDialog):
         hand_range = self.hand_range()
         self.count_label.setText(
             f"{len(hand_range.labels)} hands · {hand_range.share * 100:.1f}% of all"
+            + (" (weighted)" if hand_range.is_weighted else "")
         )
         self.use_button.setEnabled(bool(hand_range.labels))

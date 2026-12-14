@@ -80,6 +80,8 @@ L'objectif de ce projet est de construire progressivement un moteur de poker fia
 
 * [V3.4.1 — Entraîneur et bibliothèque de ranges](#v341--entraîneur-et-bibliothèque-de-ranges)
 
+* [V3.4.2 — Calculateur d'équité, guide Équité et maths](#v342--calculateur-déquité-guide-équité-et-maths)
+
 * [Plus tard / peut-être](#plus-tard--peut-être)
 
 * [Principes de développement](#principes-de-développement)
@@ -657,8 +659,11 @@ backend/
 │   ├── structures.py      Structures de blinds par défaut
 │   ├── hand_summary.py    Statistiques d'un joueur depuis l'historique
 │   ├── action_clock.py    Horloge d'action, time bank, préréglages (V1.0.1)
-│   ├── equity.py          Équité après un all-in (V1.0.1), calculateur (V1.1)
-│   ├── ranges.py          Mains de départ, notation des ranges, préréglages (V1.1.1)
+│   ├── equity.py          Équité après un all-in (V1.0.1), calculateur (V1.1),
+│   │                      poids et équité main par main (V3.4.2)
+│   ├── equity_math.py     Outs, règle de 2 et 4, cote du pot, EV, alpha, MDF (V3.4.2)
+│   ├── ranges.py          Mains de départ, notation des ranges, préréglages (V1.1.1),
+│   │                      ranges pondérées « AQs:0.5 » (V3.4.2)
 │   ├── game_modes.py      Cash game, tournoi, Spin & Go
 │   ├── bankroll.py        Bankroll, journal, comptes de partie (V1.0.1)
 │   ├── profile.py         Fichier de profil : réglages, bankroll, entraînement
@@ -713,6 +718,9 @@ frontend/
 ├── runout.py              Cartes retournées et équité après un all-in payé
 ├── modes.py               Modes affichés par le menu principal
 ├── guide.py               Le contenu du Guide (V2.0)
+├── guide_model.py         Ses pages : sections, sous-sections, termes (V3.4.2)
+├── guide_math.py          Les pages « Equity & math » du Guide (V3.4.2)
+├── guide_terms.py         Le vocabulaire du Guide : bases, statistiques, stratégie
 ├── sounds.py              Effets sonores et leur lecteur (V1.2)
 ├── sound_synthesis.py     Fabrique les fichiers son (python -m frontend.sound_synthesis)
 ├── assets/sounds/         Les effets sonores (WAV)
@@ -722,7 +730,7 @@ frontend/
 │   ├── game_window.py     Une partie à sa propre table (V1.3)
 │   ├── playground.py      La fenêtre qui réunit toutes les tables (V3.3)
 │   ├── settings_dialog.py La fenêtre des réglages (V1.2)
-│   ├── guide_window.py    Le Guide : application, styles de bots, vocabulaire (V2.0)
+│   ├── guide_window.py    Le Guide : arbre de pages, fiches de termes (V2.0, V3.4.2)
 │   ├── replayer_window.py Le relecteur à côté d'une table (V2.1)
 │   ├── tournament_lobby.py, bot_manager_dialog.py  Lobby et bots (V3.1)
 │   ├── table_spectator_window.py  Regarder une autre table (V3.1.1)
@@ -969,7 +977,7 @@ Chip integrity
 [V3.1.1](#v311--limit-holdem-tables-en-direct)) :
 
 ```text
-1991 passed
+2033 passed
 ```
 
 ### État actuel
@@ -3597,6 +3605,137 @@ calculateur d'équité peut prendre ses ranges dans la bibliothèque.
 
 ```text
 1991 passed
+```
+
+[↑ Retour au sommaire](#sommaire)
+
+---
+
+# V3.4.2 — Calculateur d'équité, guide Équité et maths
+
+La **V3.4.2** poursuit les mises à jour d'apprentissage : le **calculateur
+d'équité** tient compte des stratégies mixtes et explique ses chiffres, et le
+**Guide** gagne une section *Equity & math* et un lexique du poker en trois
+pages.
+
+## Fonctionnalités
+
+### % Calculateur d'équité
+
+* **Ranges pondérées (stratégies mixtes).** À l'équilibre, les mains en
+  bordure de range se jouent de deux façons, chacune une partie du temps.
+  Une main peut maintenant être dans une range avec un **poids** : peinte à
+  100, 75, 50 ou 25 % (*Paint at…*), sa case remplie en proportion, ou
+  écrite comme l'écrivent les solveurs, `AQs:0.5`, `A5s-A2s:50%`. Une main à
+  0,5 est distribuée deux fois moins souvent qu'une main entière : le
+  calculateur tire chaque combinaison en proportion de son poids (les
+  comptes exacts pondèrent chaque donne). La ligne de la range indique
+  *« 46.5 of 64 combos »*.
+* **La bibliothèque de ranges apporte les mains mixtes à demi-poids** : ne
+  prendre que les 3-bets d'un tableau compte à 0,5 ses mains jouées en 3-bet
+  ou en call. *Edge hands : at half weight / in full / left out*.
+* **Équité main par main.** Après un calcul, la grille de la range devient
+  une **carte de chaleur** : chaque main colorée selon son équité contre les
+  autres (rouge perd, vert gagne), son équité sous son nom, et l'**équité de
+  la range** au-dessus de la grille. Le survol d'une main donne ses
+  combinaisons, son poids, son équité et sa fréquence dans les donnes.
+* L'onglet **The math** montre comment les chiffres sont obtenus :
+  * la méthode : un **compte exact** (*« C(45, 2) = 990 boards »*, les
+    ensembles de mains compatibles) ou une **estimation Monte Carlo**, avec
+    sa marge (1,96 × √(variance ÷ donnes)) et le nombre de donnes qu'il
+    faudrait pour tout compter ;
+  * l'équité de chaque joueur comme **gains + part des pots partagés** ;
+  * le **card removal** : les combinaisons de chaque range, celles qui
+    restent une fois retirées les cartes vues, et leur compte pondéré ;
+  * avec toutes les mains face visible au flop ou au turn, les **outs** de
+    chaque main derrière (listés), la **règle de 2 et 4** (corrigée au-delà
+    de 8 outs) à côté de la **probabilité exacte** de toucher, et pourquoi
+    elle diffère de l'équité.
+* Onglet **Pot odds** : le pot et la mise à payer (ou une mise de ⅓, ½, ⅔
+  pot, pot, 2× pot en un clic) donnent la **cote**, l'**équité
+  nécessaire**, l'**EV du call** pour le joueur choisi (en vert ou en
+  rouge), les **cotes implicites** qu'il faut à un call trop cher, et le
+  point de vue du miseur : l'**alpha** (la fréquence de réussite qu'exige un
+  bluff) et la **fréquence minimale de défense**.
+* **Plus confortable** : **résultats en direct** (le calcul repart de
+  lui-même un instant après chaque changement, sauf s'il est désactivé),
+  **Ctrl+Entrée** ou **F5** pour calculer, une barre d'équité par joueur, et
+  une saisie incomplète attend en silence au lieu d'afficher une erreur.
+* Il reste léger : le calcul avance toujours par étapes d'environ 40 ms sur
+  un minuteur, les outs sont comptés une fois par calcul, les décomptes par
+  main coûtent une mise à jour de dictionnaire par range et par donne.
+
+### ? Le Guide
+
+* La liste des sections devient un **arbre** : une section peut contenir des
+  pages.
+* **Equity & math** (nouveau), huit pages : *What equity is*, *Pre-flop
+  match-ups*, *Outs and the rule of 2 and 4*, *Pot odds and implied odds*,
+  *Expected value and fold equity*, *Combinations and blockers*,
+  *Estimating at the table*, *How the calculator works*. Tableaux des
+  tirages, des tailles de mise et des affrontements, exemples détaillés.
+* **Poker terms**, désormais trois pages de **fiches de termes** (87 termes,
+  contre une vingtaine), chacune avec sa définition et souvent un exemple :
+  * **Basics** : positions, actions, cartes et board, la table et les
+    jetons ;
+  * **Statistics** : avant le flop, après le flop, résultats (VPIP, PFR,
+    3-bet, AF, AFq, WTSD, W$SD, WWSF, bb/100, ROI, variance, all-in EV…) ;
+  * **Strategy** : ranges et équité, mises, théorie (EV, GTO, alpha, MDF,
+    SPR…), tournois (M ratio, push/fold, ICM, bulle).
+* Une page parente liste ses pages sous forme de liens.
+
+## D'où viennent les chiffres
+
+* Les probabilités de toucher sont des **comptes exacts** :
+  1 − C(ratés, k) ÷ C(cartes inconnues, k).
+* La cote du pot, l'alpha et la MDF découlent de leurs formules (call ÷ pot
+  final, mise ÷ (pot + mise), pot ÷ (pot + mise)).
+* Les affrontements préflop ont été **mesurés avec le calculateur** (compte
+  exact pour A♠A♥ contre K♣K♦ : 81,3 % ; 400 000 donnes aléatoires, ±0,15 %,
+  pour les autres) et concordent avec les tables publiées des calculateurs
+  de type PokerStove.
+* Les définitions suivent le sens courant des sites d'apprentissage et des
+  logiciels de suivi (PokerTracker, Hold'em Manager) ; les repères comme
+  *« un régulier solide en 6-max joue 20 à 27 % des mains »* sont des ordres
+  de grandeur, pas des règles. Les zones du M ratio sont celles de
+  Harrington.
+
+## Changements de l'application
+
+* `HandRange.partial`, `from_weights`, `weights`, `weight`, `is_weighted`,
+  `weighted_combos`, `weighted_count` ; `share` compte les poids ;
+  `parse_weighted_range`, `weighted_notation`, `format_weight`. Une range
+  sans poids est inchangée.
+* `EquityCalculator` : tirages et comptes exacts pondérés ; `hand_breakdown`
+  (`HandEquity`), `range_info` (`RangeInfo`), `boards_per_deal`,
+  `unseen_cards`, `to_come` ; `breakdown_equity`.
+* `backend/application/equity_math.py` (nouveau) : `count_outs` (`Outs`),
+  `hit_chance`, `CallMath`.
+* `RangeGrid` : poids de peinture, carte de chaleur, infobulles.
+* `RangePickerDialog.mixed_combo` remplace la case à cocher des mains
+  mixtes.
+* Le Guide : `frontend/guide_model.py` (`Section.children`, `groups`,
+  `Term`, `TermGroup`, `table`), `guide_math.py`, `guide_terms.py` ; la
+  navigation de la fenêtre est un `QTreeWidget`, avec des `TermCard` et des
+  liens.
+
+## Objectifs
+
+* [x] Décisions mixtes dans le calculateur d'équité : ranges pondérées
+* [x] Montrer les maths derrière un résultat
+* [x] Cote du pot, EV, cotes implicites, alpha et MDF à côté de l'équité
+* [x] Équité de chaque main d'une range
+* [x] Résultats en direct et raccourcis, sans ralentir l'application
+* [x] Une section *Equity & math* dans le Guide
+* [x] Le vocabulaire en trois pages (bases, statistiques, stratégie), en
+      arbre
+* [ ] Situations postflop dans le Trainer, ICM (prochaines mises à jour
+      d'apprentissage)
+
+## Tests
+
+```text
+2033 passed
 ```
 
 [↑ Retour au sommaire](#sommaire)

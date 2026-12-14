@@ -192,19 +192,33 @@ QPushButton#help {
 QWidget#guideWindow, QScrollArea#guidePage, QWidget#guidePageContent {
     background-color: #14181f;
 }
-QListWidget#guideNavigation {
+QTreeWidget#guideNavigation {
     background-color: #101319;
     border: none;
     border-right: 1px solid #2c3442;
     padding-top: 12px;
     font-size: 14px;
+    outline: 0;
 }
-QListWidget#guideNavigation::item { padding: 9px 16px; }
-QListWidget#guideNavigation::item:selected {
+QTreeWidget#guideNavigation::item { padding: 7px 6px; color: #d4d9e1; }
+QTreeWidget#guideNavigation::item:hover { background-color: #1a2029; }
+QTreeWidget#guideNavigation::item:selected {
     background-color: #222a36;
     color: #f2c14e;
-    border-left: 3px solid #f2c14e;
 }
+QPushButton#guideLink {
+    text-align: left;
+    font-size: 15px;
+    font-weight: 600;
+    color: #f2c14e;
+    background-color: #1b212b;
+    border: 1px solid #2c3442;
+    border-radius: 8px;
+    padding: 10px 14px;
+}
+QPushButton#guideLink:hover { border-color: #f2c14e; }
+QLabel#guideTermName { font-size: 15px; font-weight: 700; color: #f2c14e; }
+QLabel#guideTermExample { font-size: 13px; color: #9aa4b2; font-style: italic; }
 QLabel#guideTitle { font-size: 26px; font-weight: 700; color: #f2c14e; }
 QLabel#guideHeading { font-size: 16px; font-weight: 600; color: #eef1f5; }
 QLabel#guideText { font-size: 14px; color: #d4d9e1; }
@@ -225,7 +239,7 @@ QPushButton#toggle:checked:disabled { background-color: #3a4456; color: #9aa4b2;
 QPushButton#spinBuyIn { font-size: 16px; font-weight: 700; padding: 12px 6px; }
 QPushButton#spinBuyIn:hover { border-color: #d39b25; color: #f2c14e; }
 
-QLineEdit, QSpinBox, QComboBox {
+QLineEdit, QSpinBox, QDoubleSpinBox#oddsInput, QComboBox {
     background-color: #232a36;
     border: 1px solid #3a4456;
     border-radius: 6px;
@@ -352,6 +366,13 @@ QProgressBar {
     text-align: center;
 }
 QProgressBar::chunk { background-color: #2f8f5b; border-radius: 7px; }
+QProgressBar#equityBar {
+    background-color: #232a36;
+    border: none;
+    border-radius: 4px;
+    height: 10px;
+}
+QProgressBar#equityBar::chunk { background-color: #f2c14e; border-radius: 4px; }
 
 QScrollArea { border: none; background: transparent; }
 QScrollArea QScrollBar:vertical {

@@ -1,9 +1,13 @@
 """The Guide: the application, its modes, the bot styles and the poker terms.
 
 One window for the whole application (``open_guide``), opened from the main
-menu and from the **?** buttons next to the play styles. A list of sections
-on the left, the selected page on the right.
+menu and from the **?** buttons next to the play styles. A tree of sections
+on the left (V3.4.2: sections can hold sub-sections, such as the three pages
+of poker terms), the selected page on the right. A page with sub-sections
+lists them as links; a glossary page shows one card per term.
 """
+
+from collections.abc import Callable
 
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import (
@@ -11,9 +15,11 @@ from PySide6.QtWidgets import (
     QGridLayout,
     QHBoxLayout,
     QLabel,
-    QListWidget,
+    QPushButton,
     QScrollArea,
     QStackedWidget,
+    QTreeWidget,
+    QTreeWidgetItem,
     QVBoxLayout,
     QWidget,
 )
@@ -28,10 +34,13 @@ from frontend.guide import (
     TRAITS,
     Section,
 )
+from frontend.guide_model import Term
 
-WINDOW_SIZE = (900, 640)
-NAVIGATION_WIDTH = 180
+WINDOW_SIZE = (1000, 680)
+NAVIGATION_WIDTH = 240
 BOT_COLUMNS = 2
+TERM_COLUMNS = 2
+KEY_ROLE = Qt.ItemDataRole.UserRole
 DOT = "●"
 EMPTY_COLOR = "#3a4352"
 
@@ -102,10 +111,35 @@ class BotCard(QFrame):
         layout.addStretch()
 
 
-class GuidePage(QScrollArea):
-    """A section: its title, introduction and topics (or the bot cards)."""
+class TermCard(QFrame):
+    """One glossary entry: the term, what it means, an example."""
 
-    def __init__(self, section: Section) -> None:
+    def __init__(self, term: Term) -> None:
+        super().__init__()
+        self.setObjectName("guideCard")
+        self.term = term
+        name = QLabel(term.name)
+        name.setObjectName("guideTermName")
+        name.setWordWrap(True)
+        layout = QVBoxLayout(self)
+        layout.setContentsMargins(14, 10, 14, 12)
+        layout.setSpacing(5)
+        layout.addWidget(name)
+        layout.addWidget(paragraph(term.text))
+
+        if term.example:
+            layout.addWidget(paragraph(f"→ {term.example}", "guideTermExample"))
+
+        layout.addStretch()
+
+
+class GuidePage(QScrollArea):
+    """A section: its title, introduction and topics (or the bot cards, the
+    term cards, or the links to its sub-sections)."""
+
+    def __init__(
+        self, section: Section, open_section: Callable[[str], None] | None = None
+    ) -> None:
         super().__init__()
         self.section = section
         self.setObjectName("guidePage")
@@ -131,6 +165,46 @@ class GuidePage(QScrollArea):
 
             for text in topic.paragraphs:
                 layout.addWidget(paragraph(text))
+
+        self.links: dict[str, QPushButton] = {}
+        """The buttons to the sub-sections, by key."""
+
+        for child in section.children:
+            layout.addSpacing(4)
+            link = QPushButton(f"{child.title}  →")
+            link.setObjectName("guideLink")
+            link.setCursor(Qt.CursorShape.PointingHandCursor)
+
+            if open_section is not None:
+                link.clicked.connect(
+                    lambda _checked=False, key=child.key: open_section(key)
+                )
+
+            self.links[child.key] = link
+            layout.addWidget(link)
+
+            if child.summary:
+                layout.addWidget(paragraph(child.summary, "hintText"))
+
+        self.term_cards: list[TermCard] = []
+
+        for group in section.groups:
+            heading = QLabel(group.title)
+            heading.setObjectName("guideHeading")
+            layout.addSpacing(8)
+            layout.addWidget(heading)
+            grid = QGridLayout()
+            grid.setSpacing(10)
+
+            for index, term in enumerate(group.terms):
+                card = TermCard(term)
+                self.term_cards.append(card)
+                grid.addWidget(card, index // TERM_COLUMNS, index % TERM_COLUMNS)
+
+            for column in range(TERM_COLUMNS):
+                grid.setColumnStretch(column, 1)
+
+            layout.addLayout(grid)
 
         self.bot_cards: list[BotCard] = []
 
@@ -162,7 +236,7 @@ class GuidePage(QScrollArea):
 
 
 class GuideWindow(QWidget):
-    """The guide, one page per section."""
+    """The guide, one page per section and sub-section."""
 
     def __init__(self) -> None:
         super().__init__()
@@ -170,26 +244,56 @@ class GuideWindow(QWidget):
         self.resize(*WINDOW_SIZE)
         self.setObjectName("guideWindow")
 
-        self.navigation = QListWidget()
+        self.navigation = QTreeWidget()
         self.navigation.setObjectName("guideNavigation")
         self.navigation.setFixedWidth(NAVIGATION_WIDTH)
+        self.navigation.setHeaderHidden(True)
+        self.navigation.setIndentation(14)
+        self.navigation.setRootIsDecorated(True)
         self.pages = QStackedWidget()
         self.page_by_key: dict[str, GuidePage] = {}
+        self.item_by_key: dict[str, QTreeWidgetItem] = {}
 
         for section in SECTIONS:
-            self.navigation.addItem(section.title)
-            page = GuidePage(section)
-            self.page_by_key[section.key] = page
-            self.pages.addWidget(page)
+            self._add(section, None)
 
-        self.navigation.currentRowChanged.connect(self.pages.setCurrentIndex)
-        self.navigation.setCurrentRow(0)
+        self.navigation.expandAll()
+        self.navigation.currentItemChanged.connect(self._on_item_changed)
+        self.navigation.setCurrentItem(self.item_by_key[SECTIONS[0].key])
 
         layout = QHBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
         layout.setSpacing(0)
         layout.addWidget(self.navigation)
         layout.addWidget(self.pages, stretch=1)
+
+    def _add(self, section: Section, parent: QTreeWidgetItem | None) -> None:
+        item = QTreeWidgetItem([section.title])
+        item.setData(0, KEY_ROLE, section.key)
+
+        if parent is None:
+            self.navigation.addTopLevelItem(item)
+        else:
+            parent.addChild(item)
+
+        page = GuidePage(section, self.show_section)
+        self.page_by_key[section.key] = page
+        self.item_by_key[section.key] = item
+        self.pages.addWidget(page)
+
+        for child in section.children:
+            self._add(child, item)
+
+    def _on_item_changed(
+        self, item: QTreeWidgetItem | None, _previous: QTreeWidgetItem | None
+    ) -> None:
+        if item is not None:
+            self.pages.setCurrentWidget(self.page_by_key[item.data(0, KEY_ROLE)])
+
+    @property
+    def section_keys(self) -> list[str]:
+        """Every page's key, in the tree's order."""
+        return list(self.item_by_key)
 
     @property
     def current_section(self) -> str:
@@ -201,7 +305,7 @@ class GuideWindow(QWidget):
     def show_section(self, key: str, bot: str | None = None) -> None:
         """Show the page of ``key``; on the bot styles, scroll to ``bot``."""
         page = self.page_by_key[key]
-        self.navigation.setCurrentRow(self.pages.indexOf(page))
+        self.navigation.setCurrentItem(self.item_by_key[key])
 
         if bot is not None:
             page.show_bot(bot)

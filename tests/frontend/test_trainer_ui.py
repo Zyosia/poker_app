@@ -346,7 +346,7 @@ def test_the_picker_builds_a_range_from_the_ticked_actions(qapp: QApplication) -
     dialog.library_widget.show_chart(chart)
 
     assert dialog.hand_range().labels == chart.labels_for(Act.RAISE)
-    dialog.mixed_check.setChecked(False)
+    dialog.mixed_combo.setCurrentIndex(2)  # Edge hands left out.
     assert dialog.hand_range().labels == chart.labels_for(Act.RAISE, mixed=False)
     assert "UTG open" in dialog.range_name()
 
