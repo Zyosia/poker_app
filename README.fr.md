@@ -984,7 +984,7 @@ Chip integrity
 [V3.1.1](#v311--limit-holdem-tables-en-direct)) :
 
 ```text
-2107 passed
+2109 passed
 ```
 
 ### État actuel
@@ -4015,7 +4015,7 @@ première estimation en environ 50 ms dans les deux cas.
 ## Tests
 
 ```text
-2107 passed
+2109 passed
 ```
 
 [↑ Retour au sommaire](#sommaire)

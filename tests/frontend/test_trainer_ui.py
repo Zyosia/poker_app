@@ -383,3 +383,23 @@ def test_the_equity_calculator_takes_a_library_range(
     else:
         assert row.range.labels != chosen.labels
     screen.stop()
+
+
+def test_the_library_panel_wraps_its_text(qapp: QApplication) -> None:
+    """It is narrow: the legend takes several rows, the description too."""
+    widget = RangeLibraryWidget(LIBRARY)
+    widget.resize(1200, 560)
+    widget.show()
+    charts = LIBRARY.select(format=Format.CASH, situation=Situation.VS_OPEN, hero="SB")
+    chart = next(chart for chart in charts if chart.villain == "HJ")
+    widget.show_chart(chart)
+    qapp.processEvents()
+
+    rows = [label.y() for label in widget.legend.labels]
+    assert len(rows) == 4  # Fold, call, 3-bet and "mixed".
+    assert max(rows.count(y) for y in rows) == 2
+
+    description = widget.description_label
+    assert description.wordWrap()
+    assert description.height() >= description.heightForWidth(description.width())
+    widget.close()

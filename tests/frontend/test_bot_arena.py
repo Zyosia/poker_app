@@ -12,6 +12,7 @@ from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication
 
 from backend.application.game import PokerGame
+from backend.application.profile import ProfileStore
 from backend.simulation.config import SeatSpec, SimulationConfig, StackPolicy
 from backend.simulation.runner import run_simulation
 from frontend.components.line_chart import LineChart, nice_step
@@ -429,3 +430,20 @@ def test_nice_steps_are_round_numbers() -> None:
     assert nice_step(1000) == 200
     assert nice_step(37) == 10
     assert nice_step(0) == 1.0
+
+
+def test_the_results_title_is_clear_of_the_settings_button(
+    qapp: QApplication, tmp_path: Path
+) -> None:
+    window = MainWindow(
+        session_dir=tmp_path, profile=ProfileStore(tmp_path / "profile.json")
+    )
+    window.resize(1280, 800)
+    window.push(window.arena_results_screen)
+    window.show()
+    qapp.processEvents()
+    title = window.arena_results_screen.title_label
+    button = window.settings_button
+
+    assert title.mapTo(window, title.rect().topLeft()).x() > button.geometry().right()
+    window.close()

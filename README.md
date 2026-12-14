@@ -3763,7 +3763,7 @@ Once the flop is dealt with every hand known, every board is counted
 ## Tests
 
 ```text
-2107 passed
+2109 passed
 ```
 
 [↑ Back to table of contents](#table-of-contents)
@@ -3855,7 +3855,7 @@ The engine core now has substantial test coverage, and the main rules for bettin
 
 **Alpha 1.1** continues this stabilization with integration and stress tests covering complete hands and sessions.
 
-The suite now contains **2107 passing tests** (`uv run pytest`), covering the settings pages and keyboard shortcuts, the replayer window, the replayer's Stats mode and the session statistics, the equity calculator's weighted ranges and math, the Trainer, the simulation and the Bot Arena on top of betting rules, all-ins, re-raises, side pots, splits, showdown, eliminations, dealer rotation, chip conservation, and several complete-hand scenarios executed 100 times.
+The suite now contains **2109 passing tests** (`uv run pytest`), covering the settings pages and keyboard shortcuts, the replayer window, the replayer's Stats mode and the session statistics, the equity calculator's weighted ranges and math, the Trainer, the simulation and the Bot Arena on top of betting rules, all-ins, re-raises, side pots, splits, showdown, eliminations, dealer rotation, chip conservation, and several complete-hand scenarios executed 100 times.
 
 The engine core now has sufficient coverage to move to the next stage: improving the engine architecture and introducing player abstraction before implementing simulation.
 

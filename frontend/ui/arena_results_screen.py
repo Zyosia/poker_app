@@ -31,6 +31,7 @@ from backend.simulation.tournament_runner import (
     summarize_tournaments,
 )
 from backend.simulation.tournament_stats import TournamentPlayerStats
+from frontend import theme
 from frontend.components.bar_chart import BarChart
 from frontend.components.line_chart import LineChart
 
@@ -215,10 +216,14 @@ class ArenaResultsScreen(QWidget):
         buttons.addWidget(self.rerun_button)
         buttons.addWidget(self.back_button)
 
+        title_row = QHBoxLayout()
+        title_row.addSpacing(theme.SETTINGS_BUTTON_ROOM)
+        title_row.addWidget(self.title_label, stretch=1)
+
         layout = QVBoxLayout(self)
         layout.setContentsMargins(24, 16, 24, 20)
         layout.setSpacing(10)
-        layout.addWidget(self.title_label)
+        layout.addLayout(title_row)
         layout.addWidget(self.summary_label)
         layout.addWidget(self.tabs, stretch=1)
         layout.addLayout(buttons)

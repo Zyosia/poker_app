@@ -9,7 +9,7 @@ highlighted: the hand of a quiz question.
 
 from PySide6.QtCore import QPointF, QRectF, QSize, Qt, Signal
 from PySide6.QtGui import QColor, QFont, QMouseEvent, QPainter, QPaintEvent, QPen
-from PySide6.QtWidgets import QHBoxLayout, QLabel, QWidget
+from PySide6.QtWidgets import QGridLayout, QLabel, QWidget
 
 from backend.application.ranges import grid_label
 from backend.training.charts import Act, Chart, act_label
@@ -168,17 +168,22 @@ class ChartGrid(QWidget):
 
 
 class ChartLegend(QWidget):
-    """The chart's actions, their colours and how often each is played."""
+    """The chart's actions, their colours and how often each is played.
 
-    def __init__(self, parent: QWidget | None = None) -> None:
+    They stand ``columns`` to a row: fewer where the legend has little room."""
+
+    def __init__(self, parent: QWidget | None = None, columns: int = 6) -> None:
         super().__init__(parent)
-        self._layout = QHBoxLayout(self)
+        self._columns = columns
+        self._layout = QGridLayout(self)
         self._layout.setContentsMargins(0, 0, 0, 0)
-        self._layout.setSpacing(14)
+        self._layout.setHorizontalSpacing(14)
+        self._layout.setVerticalSpacing(4)
+        self._layout.setColumnStretch(columns, 1)  # Keeps them on the left.
         self.labels: list[QLabel] = []
 
     def set_chart(self, chart: Chart | None) -> None:
-        while self._layout.count():  # The labels and the stretch.
+        while self._layout.count():
             item = self._layout.takeAt(0)
             widget = item.widget() if item is not None else None
 
@@ -199,7 +204,6 @@ class ChartLegend(QWidget):
             )
             label.setObjectName("chartLegend")
             self.labels.append(label)
-            self._layout.addWidget(label)
 
         if chart.mixed:
             mixed = QLabel("◧ mixed")
@@ -209,9 +213,9 @@ class ChartLegend(QWidget):
             )
             mixed.setObjectName("chartLegend")
             self.labels.append(mixed)
-            self._layout.addWidget(mixed)
 
-        self._layout.addStretch()
+        for index, label in enumerate(self.labels):
+            self._layout.addWidget(label, *divmod(index, self._columns))
 
     def texts(self) -> list[str]:
         return [label.text() for label in self.labels]
